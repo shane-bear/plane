@@ -9,6 +9,14 @@ from plane.db.models import Project, ProjectMember, Label, User
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("data, expected", [({}, {}), ({"description_html": ""}, {"description_html": "<p></p>"})])
+def test_partial_description_clear_is_distinct_from_omission(data, expected):
+    serializer = IssueSerializer(data=data, partial=True)
+    assert serializer.is_valid(), serializer.errors
+    assert serializer.validated_data == expected
+
+
+@pytest.mark.unit
 class TestIssueSerializerAssigneeAndLabelValidation:
     """Test that IssueSerializer rejects invalid assignees/labels instead of silently dropping them"""
 

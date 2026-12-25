@@ -19,6 +19,7 @@ from django.db.models import (
     F,
     Func,
     Max,
+    Min,
     OuterRef,
     Q,
     Value,
@@ -211,6 +212,14 @@ def guest_cannot_view_issue(user_id, issue, slug):
     return issue is not None and issue.created_by_id != user_id and is_restricted_guest(user_id, issue.project_id, slug)
 
 
+def issue_update_data(serializer):
+    """Only report submitted writable fields, using the HTML actually saved."""
+    data = writable_data(serializer, serializer.initial_data)
+    if "description_html" in data:
+        data["description_html"] = serializer.instance.description_html
+    return data
+
+
 def with_saved_comment_html(data, comment):
     """The request data with comment_html replaced by the sanitized value that was saved."""
     data = data.copy()
@@ -302,6 +311,13 @@ class WorkspaceIssueAPIEndpoint(BaseAPIView):
             )
 
 
+# fromisoformat accepts arbitrary separators and normalizes out-of-range offset minutes.
+UPDATED_AFTER_PATTERN = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:[.,][0-9]+)?)?"
+    r"(?:Z|[+-](?:[01][0-9]|2[0-3])(?::?[0-5][0-9])?)"
+)
+
+
 def work_item_filters(params):
     """Build a single predicate for both the visible page and its total count."""
     filters = Q()
@@ -318,11 +334,12 @@ def work_item_filters(params):
         filters &= Q(state__group__in=groups)
     if "updated_after" in params:
         try:
-            cutoff = datetime.fromisoformat(params["updated_after"])
+            timestamp = params["updated_after"]
+            if not UPDATED_AFTER_PATTERN.fullmatch(timestamp):
+                raise ValueError
+            cutoff = datetime.fromisoformat(timestamp)
         except ValueError:
-            raise ValidationError({"updated_after": "Expected an ISO 8601 timestamp."}) from None
-        if timezone.is_naive(cutoff):
-            raise ValidationError({"updated_after": "Include a time zone offset or Z."})
+            raise ValidationError({"updated_after": "Expected an ISO 8601 timestamp with offset or Z."}) from None
         filters &= Q(updated_at__gt=cutoff)
     if "external_source" in params:
         filters &= Q(external_source=params["external_source"])
@@ -504,6 +521,14 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
                     output_field=CharField(),
                 )
             ).order_by("state_order", "id")
+        elif order_by_param in ("issue_module__module__name", "-issue_module__module__name"):
+            # A multi-module issue must have one sort key before pagination.
+            issue_queryset = issue_queryset.alias(
+                module_name=Min(
+                    "issue_module__module__name",
+                    filter=Q(issue_module__deleted_at__isnull=True, issue_module__module__deleted_at__isnull=True),
+                )
+            ).order_by("-module_name" if order_by_param.startswith("-") else "module_name", "id")
         # assignee and label ordering
         elif order_by_param in [
             "labels__name",
@@ -752,8 +777,7 @@ class IssueDetailAPIEndpoint(BaseAPIView):
                     # If the serializer is valid, save the issue and dispatch
                     # the update issue activity worker event.
                     serializer.save()
-                    # Read-only fields are ignored on save, so they are not reported as changes either.
-                    accepted_data = writable_data(serializer, request.data)
+                    accepted_data = issue_update_data(serializer)
                     issue_activity.delay(
                         type="issue.activity.updated",
                         requested_data=json.dumps(accepted_data, cls=DjangoJSONEncoder),
@@ -898,8 +922,7 @@ class IssueDetailAPIEndpoint(BaseAPIView):
                 )
 
             serializer.save()
-            # Read-only fields are ignored on save, so they are not reported as changes either.
-            accepted_data = writable_data(serializer, request.data)
+            accepted_data = issue_update_data(serializer)
             issue_activity.delay(
                 type="issue.activity.updated",
                 requested_data=json.dumps(accepted_data, cls=DjangoJSONEncoder),
