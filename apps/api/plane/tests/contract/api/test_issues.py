@@ -9,7 +9,18 @@ from rest_framework import status
 
 from plane.bgtasks.issue_activities_task import update_issue_activity
 from plane.bgtasks.webhook_task import model_activity
-from plane.db.models import Issue, IssueComment, Module, ModuleIssue, Project, ProjectMember, State
+from plane.db.models import (
+    Issue,
+    IssueAssignee,
+    IssueComment,
+    IssueLabel,
+    Label,
+    Module,
+    ModuleIssue,
+    Project,
+    ProjectMember,
+    State,
+)
 
 
 @pytest.fixture
@@ -162,6 +173,78 @@ class TestWorkItemFilters:
         assert empty["total_count"] == 0 and empty["results"] == []
 
     @pytest.mark.parametrize("route", ["issues", "work-items"])
+    @pytest.mark.parametrize("order", ["priority", "labels__name", "-assignees__first_name"])
+    def test_multivalue_filters_count_distinct_items(
+        self, api_key_client, workspace, project, state, create_user, create_bot_user, route, order
+    ):
+        url = f"/api/v1/workspaces/{workspace.slug}/projects/{project.id}/{route}/"
+        users = [create_user, create_bot_user]
+        labels = [Label.objects.create(project=project, workspace=workspace, name=name) for name in ("A", "B")]
+
+        def add(name, priority, assignees, tags):
+            item = Issue.objects.create(
+                name=name, project=project, state=state, priority=priority, external_source="sync"
+            )
+            for user in assignees:
+                IssueAssignee.objects.create(project=project, issue=item, assignee=user)
+            for label in tags:
+                IssueLabel.objects.create(project=project, issue=item, label=label)
+            return str(item.pk)
+
+        both = add("Multiple matches", "high", users, labels)
+        single = add("One match", "none", users[1:], labels[1:])
+        add("Wrong priority", "low", users, labels)
+        add("No assignee", "high", [], labels)
+        add("No label", "high", users, [])
+        params = {
+            "assignee": f"{users[0].pk}, {users[1].pk}",
+            "label": f"{labels[0].pk}, {labels[1].pk}",
+            "priority": "high, none",
+            "state_group": "backlog",
+            "external_source": "sync",
+            "order_by": order,
+            "per_page": 1,
+        }
+        first = api_key_client.get(url, params).json()
+        assert first["total_count"] == first["total_pages"] == 2 and first["next_page_results"]
+        last = api_key_client.get(url, {**params, "cursor": first["next_cursor"]}).json()
+        assert last["total_count"] == 2 and not last["next_page_results"]
+        assert {page["results"][0]["id"] for page in (first, last)} == {both, single}
+        for key, value in (("assignee", users[0].pk), ("label", labels[0].pk), ("priority", "high")):
+            page = api_key_client.get(url, {**params, key: str(value)}).json()
+            assert page["total_count"] == 1 and page["results"][0]["id"] == both
+
+    def test_deleted_links_and_labels_do_not_match(
+        self, api_key_client, work_items_url, project, workspace, issue, create_user
+    ):
+        label = Label.objects.create(project=project, workspace=workspace, name="Removed")
+        IssueAssignee.objects.create(project=project, issue=issue, assignee=create_user)
+        IssueLabel.objects.create(project=project, issue=issue, label=label)
+        IssueAssignee.objects.filter(issue=issue).delete()
+        IssueLabel.objects.filter(issue=issue).delete()
+        for params in ({"assignee": str(create_user.pk)}, {"label": str(label.pk)}):
+            page = api_key_client.get(work_items_url, params).json()
+            assert page["total_count"] == 0 and page["results"] == []
+        IssueLabel.objects.create(project=project, issue=issue, label=label)
+        Label.objects.filter(pk=label.pk).delete()
+        assert api_key_client.get(work_items_url, {"label": str(label.pk)}).json()["total_count"] == 0
+
+    @pytest.mark.parametrize("route", ["issues", "work-items"])
+    @pytest.mark.parametrize("key", ["assignee", "label"])
+    @pytest.mark.parametrize("value", ["111111111111111_2222222222222222", "{0}, {0}-"])
+    def test_malformed_uuid_filter_returns_field_error(self, api_key_client, workspace, project, route, key, value):
+        url = f"/api/v1/workspaces/{workspace.slug}/projects/{project.id}/{route}/"
+        response = api_key_client.get(url, {key: value.format(project.pk)})
+        assert response.status_code == 400
+        assert key in response.json()
+
+    @pytest.mark.parametrize("key", ["assignee", "label", "priority"])
+    def test_exact_lookup_rejects_list_filters(self, api_key_client, work_items_url, issue, key):
+        params = {"external_id": "42", "external_source": "sync", key: "high" if key == "priority" else str(issue.pk)}
+        response = api_key_client.get(work_items_url, params)
+        assert response.status_code == 400 and "external_id" in response.json()
+
+    @pytest.mark.parametrize("route", ["issues", "work-items"])
     @pytest.mark.parametrize("prefix", ["", "-"])
     def test_module_order_has_one_row_per_item(self, api_key_client, workspace, project, state, issue, route, prefix):
         url = f"/api/v1/workspaces/{workspace.slug}/projects/{project.id}/{route}/"
@@ -210,6 +293,9 @@ class TestWorkItemFilters:
         [
             {"state": "invalid"},
             {"state_group": "started,"},
+            {"label": "not-a-uuid"},
+            {"assignee": ""},
+            {"priority": "urgent,unknown"},
             {"updated_after": "invalid"},
             {"updated_after": "2026-01-01T12:00:00"},
             {"external_id": "only"},
