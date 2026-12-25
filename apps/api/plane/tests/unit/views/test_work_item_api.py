@@ -9,9 +9,11 @@ from uuid import uuid4
 
 import pytest
 from django.db.models import Q
+from drf_spectacular.utils import PolymorphicProxySerializer
 from rest_framework.exceptions import ValidationError
 
-from plane.api.views.issue import IssueCommentListCreateAPIEndpoint, work_item_filters
+from plane.api.serializers import IssueSerializer
+from plane.api.views.issue import IssueCommentListCreateAPIEndpoint, IssueListCreateAPIEndpoint, work_item_filters
 from plane.api.views.user import WorkspaceListEndpoint
 from plane.db.models import Issue, User, Workspace, WorkspaceMember
 
@@ -23,6 +25,36 @@ def test_work_item_filters_intersect_csv_fields_and_source():
     params = {"state": f"{states[0]}, {states[1]}", "state_group": "started, backlog", "external_source": "sync"}
     expected = Q(state_id__in=states) & Q(state__group__in=["started", "backlog"]) & Q(external_source="sync")
     assert work_item_filters(params) == expected
+
+
+def test_priority_filter_accepts_all_model_choices():
+    priorities = [value for value, _ in Issue.PRIORITY_CHOICES]
+    assert work_item_filters({"priority": ", ".join(priorities)}) == Q(priority__in=priorities)
+
+
+@pytest.mark.parametrize("key", ["assignee", "label", "priority"])
+@pytest.mark.parametrize("invalid", ["", " ", "invalid", "{},", "{},invalid"])
+def test_invalid_csv_filters_report_the_field(key, invalid):
+    valid = "high" if key == "priority" else str(uuid4())
+    with pytest.raises(ValidationError) as exc:
+        work_item_filters({key: invalid.format(valid)})
+    assert key in exc.value.detail
+
+
+def test_work_item_schema_describes_page_and_exact_lookup():
+    # Inspect the GET annotation even when the optional schema endpoint is disabled.
+    view = IssueListCreateAPIEndpoint()
+    view.request = SimpleNamespace()
+    view.kwargs = {}
+    schema = view.get.kwargs["schema"]()
+    schema.view = view
+    schema.method = "GET"
+    response = schema.get_response_serializers()[200].response
+    assert isinstance(response, PolymorphicProxySerializer)
+    assert response.resource_type_field_name is None
+    page, item = response.serializers
+    assert item is IssueSerializer
+    assert isinstance(page.fields["results"].child, IssueSerializer)
 
 
 @pytest.mark.parametrize(

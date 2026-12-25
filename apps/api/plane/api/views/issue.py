@@ -43,6 +43,7 @@ from drf_spectacular.utils import (
     OpenApiResponse,
     OpenApiExample,
     OpenApiRequest,
+    PolymorphicProxySerializer,
 )
 
 # Module imports
@@ -76,8 +77,10 @@ from plane.bgtasks.issue_activities_task import issue_activity
 from plane.db.models import (
     Issue,
     IssueActivity,
+    IssueAssignee,
     FileAsset,
     IssueComment,
+    IssueLabel,
     IssueLink,
     IssueRelation,
     Label,
@@ -318,20 +321,39 @@ UPDATED_AFTER_PATTERN = re.compile(
 )
 
 
+def _filter_uuids(params, key):
+    try:
+        return [uuid.UUID(value.strip()) for value in params[key].split(",")]
+    except ValueError:
+        raise ValidationError({key: f"Expected comma-separated {key} UUIDs."}) from None
+
+
 def work_item_filters(params):
     """Build a single predicate for both the visible page and its total count."""
     filters = Q()
     if "state" in params:
-        try:
-            states = [uuid.UUID(value.strip()) for value in params["state"].split(",")]
-        except ValueError:
-            raise ValidationError({"state": "Expected comma-separated state UUIDs."}) from None
-        filters &= Q(state_id__in=states)
+        filters &= Q(state_id__in=_filter_uuids(params, "state"))
     if "state_group" in params:
         groups = [value.strip() for value in params["state_group"].split(",")]
         if not set(groups).issubset(StateGroup.values):
             raise ValidationError({"state_group": "Unknown state group."})
         filters &= Q(state__group__in=groups)
+    if "priority" in params:
+        priorities = [value.strip() for value in params["priority"].split(",")]
+        if not set(priorities).issubset(dict(Issue.PRIORITY_CHOICES)):
+            raise ValidationError({"priority": "Unknown priority."})
+        filters &= Q(priority__in=priorities)
+    # Use active through rows, without multiplying issues in either the page or the count.
+    if "assignee" in params:
+        assignments = IssueAssignee.objects.filter(
+            issue_id=OuterRef("pk"), assignee_id__in=_filter_uuids(params, "assignee")
+        )
+        filters &= Q(Exists(assignments))
+    if "label" in params:
+        labels = IssueLabel.objects.filter(
+            issue_id=OuterRef("pk"), label_id__in=_filter_uuids(params, "label"), label__deleted_at__isnull=True
+        )
+        filters &= Q(Exists(labels))
     if "updated_after" in params:
         try:
             timestamp = params["updated_after"]
@@ -344,6 +366,11 @@ def work_item_filters(params):
     if "external_source" in params:
         filters &= Q(external_source=params["external_source"])
     return filters
+
+
+WORK_ITEM_PAGE = create_paginated_response(
+    IssueSerializer, "PaginatedWorkItemResponse", "Paginated list of work items", "Paginated Work Items"
+)
 
 
 class IssueListCreateAPIEndpoint(BaseAPIView):
@@ -380,8 +407,9 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
         operation_id="list_work_items",
         summary="List work items",
         description=(
-            "Combine list filters by intersection. external_source alone filters the list; "
-            "external_id requires external_source and returns one item instead of a page."
+            "Match any comma-separated value within a filter and all filters together. "
+            "external_source alone filters the list. external_id requires external_source, "
+            "cannot be combined with list filters and returns one item instead of a page."
         ),
         parameters=[
             CURSOR_PARAMETER,
@@ -390,17 +418,24 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
             EXTERNAL_SOURCE_PARAMETER,
             OpenApiParameter("state", description="Comma-separated state UUIDs."),
             OpenApiParameter("state_group", description="Comma-separated state groups, e.g. backlog,started."),
+            OpenApiParameter("assignee", description="Comma-separated assignee user UUIDs."),
+            OpenApiParameter("label", description="Comma-separated label UUIDs."),
+            OpenApiParameter("priority", description="Comma-separated priorities: urgent, high, medium, low, none."),
             OpenApiParameter("updated_after", description="Exclusive ISO 8601 timestamp with offset or Z."),
             ORDER_BY_PARAMETER,
             FIELDS_PARAMETER,
             EXPAND_PARAMETER,
         ],
         responses={
-            200: create_paginated_response(
-                IssueSerializer,
-                "PaginatedWorkItemResponse",
-                "Paginated list of work items",
-                "Paginated Work Items",
+            200: OpenApiResponse(
+                description="A page of work items, or one work item for an exact external lookup.",
+                response=PolymorphicProxySerializer(
+                    component_name="WorkItemListOrLookupResponse",
+                    serializers=[WORK_ITEM_PAGE.response, IssueSerializer],
+                    resource_type_field_name=None,
+                    many=False,
+                ),
+                examples=WORK_ITEM_PAGE.examples,
             ),
             400: INVALID_REQUEST_RESPONSE,
             404: PROJECT_NOT_FOUND_RESPONSE,
@@ -434,7 +469,9 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
         if external_id is not None:
             if not external_id.strip() or not external_source:
                 raise ValidationError({"external_id": "Provide a non-empty external_id and external_source together."})
-            if any(key in request.GET for key in ("state", "state_group", "updated_after")):
+            if any(
+                key in request.GET for key in ("state", "state_group", "assignee", "label", "priority", "updated_after")
+            ):
                 raise ValidationError({"external_id": "Exact lookup cannot be combined with list filters."})
             issue = Issue.objects.get(
                 external_id=external_id,

@@ -33,6 +33,7 @@ from plane.db.models import (
     IntakeIssue,
     Issue,
     IssueActivity,
+    IssueAssignee,
     IssueComment,
     IssueLink,
     IssueRelation,
@@ -131,6 +132,17 @@ def _list_url(workspace, project):
 
 @pytest.mark.contract
 class TestWorkItemListGuestScope:
+    @pytest.mark.django_db
+    def test_assignee_filter_does_not_grant_guest_access(
+        self, guest_client, workspace, project, guest_user, own_issue, foreign_issue
+    ):
+        for issue in (own_issue, foreign_issue):
+            IssueAssignee.objects.create(project=project, issue=issue, assignee=guest_user)
+        response = guest_client.get(_list_url(workspace, project), {"assignee": str(guest_user.pk)})
+        assert response.status_code == 200
+        assert response.data["total_count"] == 1
+        assert [str(row["id"]) for row in response.data["results"]] == [str(own_issue.pk)]
+
     @pytest.mark.django_db
     def test_state_filter_keeps_guest_scope(self, guest_client, workspace, project, own_issue, foreign_issue):
         response = guest_client.get(_list_url(workspace, project), {"state": str(own_issue.state_id)})
