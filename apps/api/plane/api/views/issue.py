@@ -32,7 +32,7 @@ from django.conf import settings
 
 # Third party imports
 from rest_framework import status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import ParseError, ValidationError
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 
@@ -65,6 +65,7 @@ from plane.api.serializers import (
     LabelCreateUpdateSerializer,
     RelatedIssueSerializer,
 )
+from plane.api.work_item_cursor import StableWorkItemPageSerializer, stable_page, stable_requested
 from plane.app.permissions import (
     ProjectAdminPermission,
     ProjectEntityPermission,
@@ -420,13 +421,23 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
         operation_id="list_work_items",
         summary="List work items",
         description=(
-            "Match any comma-separated value within a filter and all filters together. "
-            "external_source alone filters the list. external_id requires external_source, "
-            "cannot be combined with list filters and returns one item instead of a page."
+            "state, state_group, assignee, label and priority each match any comma-separated value. "
+            "Filters apply together. external_source matches one exact source. external_id requires external_source, "
+            "cannot be combined with list filters and returns one item instead of a page. "
+            "For forward-only scans use pagination=stable, ordered by creation time then UUID descending. "
+            "Repeat all filters and fields on each page. This is a live list, not a snapshot. "
+            "Stable pages have no totals or previous cursor; count is the size of this page."
         ),
         parameters=[
-            CURSOR_PARAMETER,
-            PER_PAGE_PARAMETER,
+            OpenApiParameter("pagination", enum=["stable"], description="Omit for offset paging. Lists only."),
+            OpenApiParameter(
+                "cursor",
+                description=(
+                    "Omit initially. Stop when next_page_results=false; otherwise return next_cursor unchanged. "
+                    "Only stable pages set next_cursor to null at the end."
+                ),
+            ),
+            OpenApiParameter("per_page", type=int, description="1–1000 (default 1000). Keep fixed for stable scans."),
             EXTERNAL_ID_PARAMETER,
             EXTERNAL_SOURCE_PARAMETER,
             OpenApiParameter("state", description="Comma-separated state UUIDs."),
@@ -435,7 +446,10 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
             OpenApiParameter("label", description="Comma-separated label UUIDs."),
             OpenApiParameter("priority", description="Comma-separated priorities: urgent, high, medium, low, none."),
             OpenApiParameter("updated_after", description="Exclusive ISO 8601 timestamp with offset or Z."),
-            ORDER_BY_PARAMETER,
+            OpenApiParameter(
+                "order_by",
+                description="Stable scans accept only -created_at or omission. Legacy ordering is unchanged.",
+            ),
             FIELDS_PARAMETER,
             EXPAND_PARAMETER,
         ],
@@ -444,13 +458,29 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
                 description="A page of work items, or one work item for an exact external lookup.",
                 response=PolymorphicProxySerializer(
                     component_name="WorkItemListOrLookupResponse",
-                    serializers=[WORK_ITEM_PAGE.response, IssueSerializer],
+                    serializers=[WORK_ITEM_PAGE.response, IssueSerializer, StableWorkItemPageSerializer],
                     resource_type_field_name=None,
                     many=False,
                 ),
-                examples=WORK_ITEM_PAGE.examples,
+                examples=[
+                    *WORK_ITEM_PAGE.examples,
+                    OpenApiExample(
+                        "Stable final page",
+                        value={
+                            "pagination": "stable",
+                            "results": [],
+                            "count": 0,
+                            "next_cursor": None,
+                            "next_page_results": False,
+                        },
+                    ),
+                ],
             ),
-            400: INVALID_REQUEST_RESPONSE,
+            400: OpenApiResponse(
+                response={"type": "object", "additionalProperties": True},
+                description="Invalid list parameter or cursor. Restart a rejected scan from the first page.",
+                examples=[OpenApiExample("Invalid cursor", value={"cursor": ["Invalid cursor for this query."]})],
+            ),
             404: PROJECT_NOT_FOUND_RESPONSE,
         },
     )
@@ -460,6 +490,13 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
         Retrieve a paginated list of all work items in a project.
         Supports filtering, ordering, and field selection through query parameters.
         """
+
+        stable = stable_requested(request.GET)
+        if stable:
+            try:
+                limit = self.get_per_page(request)
+            except ParseError as exc:
+                raise ValidationError({"per_page": exc.detail}) from None
 
         unsupported_filters = [param for param in ("pql", "filters") if request.GET.get(param)]
         if unsupported_filters:
@@ -544,6 +581,15 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
         if restricted_guest:
             filters &= Q(created_by=request.user)
         issue_queryset = issue_queryset.filter(filters)
+
+        def serialize(issues):
+            return IssueSerializer(
+                issues, many=True, fields=self.fields, expand=self.expand, context={"request": self.request}
+            ).data
+
+        if stable:
+            return Response(stable_page(issue_queryset, slug, project_id, request.GET, limit, serialize))
+
         total_issue_queryset = Issue.issue_objects.filter(filters, project_id=project_id, workspace__slug=slug)
 
         # Priority Ordering
@@ -594,11 +640,9 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
 
         return self.paginate(
             request=request,
-            queryset=(issue_queryset),
+            queryset=issue_queryset,
             total_count_queryset=total_issue_queryset,
-            on_results=lambda issues: IssueSerializer(
-                issues, many=True, fields=self.fields, expand=self.expand, context={"request": self.request}
-            ).data,
+            on_results=serialize,
         )
 
     @work_item_docs(

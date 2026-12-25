@@ -19,8 +19,10 @@ from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
 from django.http import HttpResponse
 from django.test import RequestFactory
+from rest_framework.renderers import JSONRenderer
+from rest_framework.response import Response
 
-from plane.middleware.logger import APITokenLogMiddleware
+from plane.middleware.logger import APITokenLogMiddleware, logged_path
 
 
 @pytest.fixture
@@ -71,6 +73,38 @@ class TestAPITokenLogMiddleware:
         assert self.AUTHORIZATION not in log_data["headers"]
         assert self.COOKIE not in log_data["headers"]
         assert "[REDACTED]" in log_data["headers"]
+
+    @pytest.mark.parametrize(
+        "query",
+        [
+            "pagination=stable",
+            "pagination=stable&cursor=sc1.in",
+            "pagination=stable&cursor=%20sc1.in",
+            "cursor=sc1.in",
+            "cursor=%20sc1.in&cursor=2:1:0",
+        ],
+    )
+    def test_stable_bookmarks_not_logged(self, middleware, request_factory, query):
+        request = request_factory.get("/api/v1/issues/?" + query, HTTP_X_API_KEY=self.API_KEY)
+        request.api_key_authenticated = True
+        response = Response({"pagination": "stable", "next_cursor": "sc1.out"} if "stable" in query else {})
+        response.accepted_renderer = JSONRenderer()
+        response.accepted_media_type = "application/json"
+        response.renderer_context = {}
+        response.render()
+        with patch("plane.middleware.logger.process_logs") as logs:
+            middleware.process_request(request, response, request_body=b"")
+            assert "sc1." not in str(logs.delay.call_args.kwargs["log_data"])
+        assert "sc1." not in logged_path(request)
+        assert "cursor=2:1:0" in logged_path(request_factory.get("/api/v1/issues/?cursor=2:1:0"))
+
+    @pytest.mark.parametrize("method", ["get", "post"])
+    def test_query_flag_alone_does_not_suppress_activity(self, middleware, request_factory, method):
+        request = getattr(request_factory, method)("/api/v1/projects/?pagination=stable", HTTP_X_API_KEY=self.API_KEY)
+        request.api_key_authenticated = True
+        with patch("plane.middleware.logger.process_logs") as logs:
+            middleware.process_request(request, HttpResponse(b'{"id":1}'), request_body=b"")
+            assert logs.delay.call_args.kwargs["log_data"]["response_body"] == '{"id":1}'
 
     def test_no_log_without_api_key(self, middleware, request_factory):
         request = request_factory.get("/api/v1/workspaces/")

@@ -27,6 +27,18 @@ MAX_LOGGED_BODY_LENGTH = 10 * 1024
 TRUNCATION_MARKER = "... [truncated]"
 
 
+def has_stable_cursor(request):
+    # Rejected requests may still carry an intact bookmark (e.g. pasted with whitespace).
+    cursors = request.GET.getlist("cursor")
+    return bool(cursors) and (
+        "stable" in request.GET.getlist("pagination") or any("sc1." in value for value in cursors)
+    )
+
+
+def logged_path(request):
+    return request.path if has_stable_cursor(request) else request.get_full_path()
+
+
 class RequestLoggerMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
@@ -65,7 +77,7 @@ class RequestLoggerMiddleware:
 
         # Log the request information
         api_logger.info(
-            f"{request.method} {request.get_full_path()} {response.status_code}",
+            f"{request.method} {logged_path(request)} {response.status_code}",
             extra={
                 "path": request.path,
                 "method": request.method,
@@ -144,6 +156,7 @@ class APITokenLogMiddleware:
             return
 
         try:
+            data = getattr(response, "data", None)
             log_data = {
                 # Tokenize the (high-entropy) API key into a stable, non-reversible
                 # identifier so logs can be correlated to a token without ever
@@ -154,10 +167,15 @@ class APITokenLogMiddleware:
                 ).hexdigest(),
                 "path": request.path,
                 "method": request.method,
-                "query_params": request.META.get("QUERY_STRING", ""),
+                "query_params": "[REDACTED]" if has_stable_cursor(request) else request.META.get("QUERY_STRING", ""),
                 "headers": self._redacted_headers(request),
                 "body": self._safe_decode_body(request_body) if request_body else None,
-                "response_body": self._safe_decode_body(response.content) if response.content else None,
+                # Even the first page can contain a signed continuation.
+                "response_body": (
+                    "[REDACTED]"
+                    if isinstance(data, dict) and data.get("pagination") == "stable"
+                    else (self._safe_decode_body(response.content) if response.content else None)
+                ),
                 "response_code": response.status_code,
                 "ip_address": get_client_ip(request=request),
                 "user_agent": request.META.get("HTTP_USER_AGENT", None),

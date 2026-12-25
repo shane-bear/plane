@@ -133,6 +133,25 @@ def _list_url(workspace, project):
 @pytest.mark.contract
 class TestWorkItemListGuestScope:
     @pytest.mark.django_db
+    @pytest.mark.parametrize("route", ["issues", "work-items"])
+    def test_stable_bookmark_rechecks_visibility(
+        self, api_key_client, guest_token, guest_user, workspace, project, state, own_issue, foreign_issue, route
+    ):
+        url = f"/api/v1/workspaces/{workspace.slug}/projects/{project.pk}/{route}/"
+        params = {"pagination": "stable", "per_page": 1, "fields": "id"}
+        Issue.objects.create(project=project, state=state, name="Boundary")
+        first = api_key_client.get(url, params).json()
+        params["cursor"] = first["next_cursor"]
+        api_key_client.credentials(HTTP_X_API_KEY=guest_token.token)
+        page = api_key_client.get(url, params).json()
+        assert page["results"] == [{"id": str(own_issue.pk)}]
+        assert page["next_cursor"] is None
+        ProjectMember.objects.filter(project=project, member=guest_user).update(is_active=False)
+        denied = api_key_client.get(url, params)
+        assert denied.status_code in (403, 404)
+        assert denied.status_code == api_key_client.get(url).status_code
+
+    @pytest.mark.django_db
     def test_assignee_filter_does_not_grant_guest_access(
         self, guest_client, workspace, project, guest_user, own_issue, foreign_issue
     ):

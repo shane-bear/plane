@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # See the LICENSE file for details.
 
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 import pytest
@@ -149,6 +150,130 @@ def work_items_url(workspace, project):
 
 @pytest.mark.contract
 @pytest.mark.django_db
+@pytest.mark.parametrize("route", ["issues", "work-items"])
+class TestStableScan:
+    @pytest.fixture
+    def url(self, workspace, project, route):
+        return f"/api/v1/workspaces/{workspace.slug}/projects/{project.pk}/{route}/"
+
+    params = {"pagination": "stable", "per_page": 2, "fields": "id", "state_group": "backlog"}
+
+    @pytest.mark.parametrize("size", range(6))
+    def test_page_boundaries(self, api_key_client, url, project, state, size):
+        items = [Issue.objects.create(project=project, state=state, name=str(i)) for i in range(size)]
+        stamp = datetime(2026, 1, 1, 1, 2, 3, 456789, tzinfo=UTC)
+        Issue.objects.filter(project=project).update(created_at=stamp)
+        if size == 5:
+            Issue.objects.filter(pk=items[0].pk).update(created_at=stamp + timedelta(microseconds=1))
+        expected = list(
+            Issue.objects.filter(project=project).order_by("-created_at", "-id").values_list("id", flat=True)
+        )
+        params = self.params.copy()
+        for start in range(0, max(1, size), 2):
+            data = api_key_client.get(url, params).json()
+            assert set(data) == {"results", "count", "pagination", "next_page_results", "next_cursor"}
+            assert data["pagination"] == "stable"
+            assert data["results"] == [{"id": str(pk)} for pk in expected[start : start + 2]]
+            assert data["count"] == len(data["results"])
+            assert data["next_page_results"] is (start + 2 < size)
+            if data["next_page_results"]:
+                assert data["next_cursor"].startswith("sc1.")
+                params["cursor"] = data["next_cursor"]
+            else:
+                assert data["next_cursor"] is None
+
+    @pytest.mark.parametrize("change", ["close", "delete_boundary", "insert", "edit", "remove_unread"])
+    def test_writes_between_pages(self, api_key_client, url, project, state, change):
+        d, c, b, a = [Issue.objects.create(project=project, state=state, name=k) for k in "DCBA"]
+        for i, row in enumerate([d, c, b, a]):
+            Issue.objects.filter(pk=row.pk).update(created_at=datetime(2020, 1, 1, 0, 0, i, tzinfo=UTC))
+        first = api_key_client.get(url, self.params).json()
+        assert first["results"] == [{"id": str(a.pk)}, {"id": str(b.pk)}]
+        expected = [c, d]
+        if change == "close":
+            done = State.objects.create(name="Done", group="completed", project=project, workspace=project.workspace)
+            Issue.objects.filter(pk=a.pk).update(state=done)
+        elif change == "delete_boundary":
+            Issue.objects.filter(pk=b.pk).delete()
+        elif change == "insert":
+            Issue.objects.create(project=project, state=state, name="Newer")
+        elif change == "edit":
+            a.name = "Changed"
+            a.save()
+        else:
+            Issue.objects.filter(pk=c.pk).delete()
+            expected = [d]
+        last = api_key_client.get(url, {**self.params, "cursor": first["next_cursor"]}).json()
+        assert last["results"] == [{"id": str(item.pk)} for item in expected]
+        assert last["next_cursor"] is None
+
+    def test_interleaved_readers_and_scope(self, api_key_client, url, project, state, route):
+        for i in range(5):
+            Issue.objects.create(project=project, state=state, name=str(i))
+        other = url.removesuffix(f"{route}/") + ("issues/" if route == "work-items" else "work-items/")
+        get = api_key_client.get
+        first = get(url, self.params).json()
+        different = get(other, {**self.params, "priority": "none"}).json()
+        a = {**self.params, "cursor": first["next_cursor"]}
+        b = {**self.params, "priority": "none", "cursor": different["next_cursor"]}
+        second = get(url, a).json()
+        assert get(url, self.params).json()["results"] == first["results"]
+        assert get(other, dict(reversed(list(a.items())))).json()["results"] == second["results"]
+        assert get(url, b).json()["results"] == second["results"]
+        assert get(url, {**a, "cursor": second["next_cursor"]}).json()["count"] == 1
+        assert get(other, b).json()["results"] == second["results"]
+        for change in (
+            {"priority": "none"},
+            {"per_page": 3},
+            {"fields": "name"},
+            {"expand": "state"},
+            {"state_group": "started"},
+            {"cursor": a["cursor"] + "x"},
+        ):
+            response = get(url, {**a, **change})
+            assert response.status_code == 400
+            assert response.json() == {"cursor": ["Invalid cursor for this query."]}
+        assert get(url, {"cursor": a["cursor"]}).status_code == 400
+
+    def test_scope_and_projected_rows(self, api_key_client, url, project, state, create_user):
+        for i in range(3):
+            Issue.objects.create(project=project, state=state, name=str(i))
+        params = {**self.params, "fields": "name"}
+        first = api_key_client.get(url, params).json()
+        assert all(set(item) == {"name"} for item in first["results"])
+        params.update(cursor=first["next_cursor"], order_by="-created_at")
+        assert api_key_client.get(url, params).json()["count"] == 1
+        other = Project.objects.create(name="Other", identifier="OT", workspace=project.workspace)
+        ProjectMember.objects.create(project=other, member=create_user, role=20, is_active=True)
+        response = api_key_client.get(url.replace(str(project.pk), str(other.pk)), params)
+        assert response.status_code == 400 and "cursor" in response.json()
+
+    @pytest.mark.parametrize(
+        "key,value",
+        [
+            ("pagination", ""),
+            ("pagination", "other"),
+            ("pagination", ["stable", "stable"]),
+            ("external_id", "42"),
+            ("order_by", "updated_at"),
+            ("per_page", 0),
+            ("per_page", 1001),
+            ("per_page", "invalid"),
+            ("cursor", "2:1:0"),
+            ("cursor", ""),
+            ("cursor", "sc1.bad"),
+            ("state_group", ["started", "backlog"]),
+            ("priority", "low,invalid"),
+            ("cursor", "sc2.bad"),
+        ],
+    )
+    def test_reject_invalid(self, api_key_client, url, key, value):
+        response = api_key_client.get(url, {**self.params, key: value, "external_source": "test"})
+        assert response.status_code == 400 and key in response.json()
+
+
+@pytest.mark.contract
+@pytest.mark.django_db
 class TestWorkItemFilters:
     @pytest.mark.parametrize("route", ["issues", "work-items"])
     def test_filter_count_and_pages(self, api_key_client, project, workspace, issue, state, route):
@@ -173,7 +298,7 @@ class TestWorkItemFilters:
         assert empty["total_count"] == 0 and empty["results"] == []
 
     @pytest.mark.parametrize("route", ["issues", "work-items"])
-    @pytest.mark.parametrize("order", ["priority", "labels__name", "-assignees__first_name"])
+    @pytest.mark.parametrize("order", ["priority", "labels__name", "-assignees__first_name", "stable"])
     def test_multivalue_filters_count_distinct_items(
         self, api_key_client, workspace, project, state, create_user, create_bot_user, route, order
     ):
@@ -205,14 +330,21 @@ class TestWorkItemFilters:
             "order_by": order,
             "per_page": 1,
         }
+        if order == "stable":
+            params.pop("order_by")
+            params["pagination"] = "stable"
         first = api_key_client.get(url, params).json()
-        assert first["total_count"] == first["total_pages"] == 2 and first["next_page_results"]
+        assert first["next_page_results"]
         last = api_key_client.get(url, {**params, "cursor": first["next_cursor"]}).json()
-        assert last["total_count"] == 2 and not last["next_page_results"]
+        assert not last["next_page_results"]
+        if order != "stable":
+            assert first["total_count"] == first["total_pages"] == last["total_count"] == 2
         assert {page["results"][0]["id"] for page in (first, last)} == {both, single}
         for key, value in (("assignee", users[0].pk), ("label", labels[0].pk), ("priority", "high")):
             page = api_key_client.get(url, {**params, key: str(value)}).json()
-            assert page["total_count"] == 1 and page["results"][0]["id"] == both
+            assert not page["next_page_results"] and page["results"][0]["id"] == both
+            if order != "stable":
+                assert page["total_count"] == 1
 
     def test_deleted_links_and_labels_do_not_match(
         self, api_key_client, work_items_url, project, workspace, issue, create_user
