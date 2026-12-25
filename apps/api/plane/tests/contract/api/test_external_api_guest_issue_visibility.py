@@ -132,6 +132,13 @@ def _list_url(workspace, project):
 @pytest.mark.contract
 class TestWorkItemListGuestScope:
     @pytest.mark.django_db
+    def test_state_filter_keeps_guest_scope(self, guest_client, workspace, project, own_issue, foreign_issue):
+        response = guest_client.get(_list_url(workspace, project), {"state": str(own_issue.state_id)})
+        assert response.status_code == 200
+        assert response.data["total_count"] == 1
+        assert [str(row["id"]) for row in response.data["results"]] == [str(own_issue.pk)]
+
+    @pytest.mark.django_db
     def test_guest_list_excludes_foreign_issue(self, guest_client, workspace, project, own_issue, foreign_issue):
         response = guest_client.get(_list_url(workspace, project))
         assert response.status_code == status.HTTP_200_OK, f"Got {response.status_code}: {response.data!r}"

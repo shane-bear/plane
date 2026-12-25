@@ -99,6 +99,10 @@ class IssueSerializer(BaseSerializer):
         ):
             raise serializers.ValidationError("Start date cannot exceed target date")
 
+        # Explicitly clearing the description is different from omitting it on PATCH.
+        if data.get("description_html") == "":
+            data["description_html"] = "<p></p>"
+
         try:
             if data.get("description_html", None) is not None:
                 parsed = html.fromstring(data["description_html"])

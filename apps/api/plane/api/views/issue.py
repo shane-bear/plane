@@ -6,6 +6,7 @@
 import json
 import uuid
 import re
+from datetime import datetime
 
 # Django imports
 from django.core.serializers.json import DjangoJSONEncoder
@@ -18,6 +19,7 @@ from django.db.models import (
     F,
     Func,
     Max,
+    Min,
     OuterRef,
     Q,
     Value,
@@ -30,12 +32,14 @@ from django.conf import settings
 
 # Third party imports
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 
 # drf-spectacular imports
 from drf_spectacular.utils import (
     extend_schema,
+    OpenApiParameter,
     OpenApiResponse,
     OpenApiExample,
     OpenApiRequest,
@@ -82,6 +86,7 @@ from plane.db.models import (
     CycleIssue,
     Workspace,
     WorkspaceMember,
+    StateGroup,
 )
 from plane.settings.storage import S3Storage
 from plane.utils.path_validator import sanitize_filename
@@ -207,6 +212,14 @@ def guest_cannot_view_issue(user_id, issue, slug):
     return issue is not None and issue.created_by_id != user_id and is_restricted_guest(user_id, issue.project_id, slug)
 
 
+def issue_update_data(serializer):
+    """Only report submitted writable fields, using the HTML actually saved."""
+    data = writable_data(serializer, serializer.initial_data)
+    if "description_html" in data:
+        data["description_html"] = serializer.instance.description_html
+    return data
+
+
 def with_saved_comment_html(data, comment):
     """The request data with comment_html replaced by the sanitized value that was saved."""
     data = data.copy()
@@ -298,6 +311,41 @@ class WorkspaceIssueAPIEndpoint(BaseAPIView):
             )
 
 
+# fromisoformat accepts arbitrary separators and normalizes out-of-range offset minutes.
+UPDATED_AFTER_PATTERN = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:[.,][0-9]+)?)?"
+    r"(?:Z|[+-](?:[01][0-9]|2[0-3])(?::?[0-5][0-9])?)"
+)
+
+
+def work_item_filters(params):
+    """Build a single predicate for both the visible page and its total count."""
+    filters = Q()
+    if "state" in params:
+        try:
+            states = [uuid.UUID(value.strip()) for value in params["state"].split(",")]
+        except ValueError:
+            raise ValidationError({"state": "Expected comma-separated state UUIDs."}) from None
+        filters &= Q(state_id__in=states)
+    if "state_group" in params:
+        groups = [value.strip() for value in params["state_group"].split(",")]
+        if not set(groups).issubset(StateGroup.values):
+            raise ValidationError({"state_group": "Unknown state group."})
+        filters &= Q(state__group__in=groups)
+    if "updated_after" in params:
+        try:
+            timestamp = params["updated_after"]
+            if not UPDATED_AFTER_PATTERN.fullmatch(timestamp):
+                raise ValueError
+            cutoff = datetime.fromisoformat(timestamp)
+        except ValueError:
+            raise ValidationError({"updated_after": "Expected an ISO 8601 timestamp with offset or Z."}) from None
+        filters &= Q(updated_at__gt=cutoff)
+    if "external_source" in params:
+        filters &= Q(external_source=params["external_source"])
+    return filters
+
+
 class IssueListCreateAPIEndpoint(BaseAPIView):
     """
     This viewset provides `list` and `create` on issue level
@@ -331,12 +379,18 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
     @work_item_docs(
         operation_id="list_work_items",
         summary="List work items",
-        description="Retrieve a paginated list of all work items in a project. Supports filtering, ordering, and field selection through query parameters.",  # noqa: E501
+        description=(
+            "Combine list filters by intersection. external_source alone filters the list; "
+            "external_id requires external_source and returns one item instead of a page."
+        ),
         parameters=[
             CURSOR_PARAMETER,
             PER_PAGE_PARAMETER,
             EXTERNAL_ID_PARAMETER,
             EXTERNAL_SOURCE_PARAMETER,
+            OpenApiParameter("state", description="Comma-separated state UUIDs."),
+            OpenApiParameter("state_group", description="Comma-separated state groups, e.g. backlog,started."),
+            OpenApiParameter("updated_after", description="Exclusive ISO 8601 timestamp with offset or Z."),
             ORDER_BY_PARAMETER,
             FIELDS_PARAMETER,
             EXPAND_PARAMETER,
@@ -375,8 +429,13 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
 
         external_id = request.GET.get("external_id")
         external_source = request.GET.get("external_source")
-
-        if external_id and external_source:
+        if external_source is not None and not external_source.strip():
+            raise ValidationError({"external_source": "This parameter cannot be blank."})
+        if external_id is not None:
+            if not external_id.strip() or not external_source:
+                raise ValidationError({"external_id": "Provide a non-empty external_id and external_source together."})
+            if any(key in request.GET for key in ("state", "state_group", "updated_after")):
+                raise ValidationError({"external_id": "Exact lookup cannot be combined with list filters."})
             issue = Issue.objects.get(
                 external_id=external_id,
                 external_source=external_source,
@@ -431,11 +490,11 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
             )
         )
 
-        total_issue_queryset = Issue.issue_objects.filter(project_id=project_id, workspace__slug=slug)
-
+        filters = work_item_filters(request.GET)
         if restricted_guest:
-            issue_queryset = issue_queryset.filter(created_by=request.user)
-            total_issue_queryset = total_issue_queryset.filter(created_by=request.user)
+            filters &= Q(created_by=request.user)
+        issue_queryset = issue_queryset.filter(filters)
+        total_issue_queryset = Issue.issue_objects.filter(filters, project_id=project_id, workspace__slug=slug)
 
         # Priority Ordering
         if order_by_param == "priority" or order_by_param == "-priority":
@@ -445,7 +504,7 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
                     *[When(priority=p, then=Value(i)) for i, p in enumerate(priority_order)],
                     output_field=CharField(),
                 )
-            ).order_by("priority_order")
+            ).order_by("priority_order", "id")
 
         # State Ordering
         elif order_by_param in [
@@ -461,7 +520,15 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
                     default=Value(len(state_order)),
                     output_field=CharField(),
                 )
-            ).order_by("state_order")
+            ).order_by("state_order", "id")
+        elif order_by_param in ("issue_module__module__name", "-issue_module__module__name"):
+            # A multi-module issue must have one sort key before pagination.
+            issue_queryset = issue_queryset.alias(
+                module_name=Min(
+                    "issue_module__module__name",
+                    filter=Q(issue_module__deleted_at__isnull=True, issue_module__module__deleted_at__isnull=True),
+                )
+            ).order_by("-module_name" if order_by_param.startswith("-") else "module_name", "id")
         # assignee and label ordering
         elif order_by_param in [
             "labels__name",
@@ -471,9 +538,9 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
         ]:
             issue_queryset = issue_queryset.annotate(
                 max_values=Max(order_by_param[1::] if order_by_param.startswith("-") else order_by_param)
-            ).order_by("-max_values" if order_by_param.startswith("-") else "max_values")
+            ).order_by("-max_values" if order_by_param.startswith("-") else "max_values", "id")
         else:
-            issue_queryset = issue_queryset.order_by(order_by_param)
+            issue_queryset = issue_queryset.order_by(order_by_param, "id")
 
         return self.paginate(
             request=request,
@@ -710,8 +777,7 @@ class IssueDetailAPIEndpoint(BaseAPIView):
                     # If the serializer is valid, save the issue and dispatch
                     # the update issue activity worker event.
                     serializer.save()
-                    # Read-only fields are ignored on save, so they are not reported as changes either.
-                    accepted_data = writable_data(serializer, request.data)
+                    accepted_data = issue_update_data(serializer)
                     issue_activity.delay(
                         type="issue.activity.updated",
                         requested_data=json.dumps(accepted_data, cls=DjangoJSONEncoder),
@@ -856,8 +922,7 @@ class IssueDetailAPIEndpoint(BaseAPIView):
                 )
 
             serializer.save()
-            # Read-only fields are ignored on save, so they are not reported as changes either.
-            accepted_data = writable_data(serializer, request.data)
+            accepted_data = issue_update_data(serializer)
             issue_activity.delay(
                 type="issue.activity.updated",
                 requested_data=json.dumps(accepted_data, cls=DjangoJSONEncoder),
@@ -1460,6 +1525,7 @@ class IssueCommentListCreateAPIEndpoint(BaseAPIView):
     use_read_replica = True
 
     def get_queryset(self):
+        order_by = sanitize_order_by(self.request.query_params.get("order_by"), {"created_at", "updated_at"})
         slug = self.kwargs.get("slug")
         issue = Issue.objects.get(
             workspace__slug=slug,
@@ -1488,13 +1554,13 @@ class IssueCommentListCreateAPIEndpoint(BaseAPIView):
                     )
                 )
             )
-            .order_by(self.kwargs.get("order_by", "-created_at"))
+            .order_by(order_by, "-id" if order_by.startswith("-") else "id")
             .distinct()
         )
 
     @issue_comment_docs(
         operation_id="list_work_item_comments",
-        description="Retrieve all comments for a work item.",
+        description="Order by created_at or updated_at, optionally prefixed with '-'. Defaults to -created_at.",
         parameters=[
             ISSUE_ID_PARAMETER,
             CURSOR_PARAMETER,

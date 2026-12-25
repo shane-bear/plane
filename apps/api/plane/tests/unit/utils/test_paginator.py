@@ -13,8 +13,21 @@ from plane.utils.paginator import (
     Cursor,
     CursorResult,
     GroupedOffsetPaginator,
+    OffsetPaginator,
     SubGroupedOffsetPaginator,
 )
+
+
+@pytest.mark.unit
+@pytest.mark.django_db
+def test_count_queryset_is_not_materialized(workspace):
+    projects = Project.objects.filter(workspace=workspace)
+    Project.objects.create(name="Count", identifier="COUNT", workspace=workspace)
+    count_query = projects.all()
+    page = OffsetPaginator(projects, total_count_queryset=count_query).get_result(limit=1)
+    assert page.hits == 1
+    assert count_query._result_cache is None
+    assert OffsetPaginator(projects, total_count_queryset=projects.none()).get_result(limit=1).hits == 0
 
 
 class _StubGroupedPaginator:

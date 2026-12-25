@@ -2,10 +2,14 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # See the LICENSE file for details.
 
+from unittest.mock import patch
+
 import pytest
 from rest_framework import status
 
-from plane.db.models import Issue, Project, ProjectMember, State
+from plane.bgtasks.issue_activities_task import update_issue_activity
+from plane.bgtasks.webhook_task import model_activity
+from plane.db.models import Issue, IssueComment, Module, ModuleIssue, Project, ProjectMember, State
 
 
 @pytest.fixture
@@ -125,3 +129,182 @@ class TestIssueByIdentifier:
 
         assert response.status_code == status.HTTP_200_OK
         assert str(response.data["id"]) == str(issue.id)
+
+
+@pytest.fixture
+def work_items_url(workspace, project):
+    return f"/api/v1/workspaces/{workspace.slug}/projects/{project.id}/work-items/"
+
+
+@pytest.mark.contract
+@pytest.mark.django_db
+class TestWorkItemFilters:
+    @pytest.mark.parametrize("route", ["issues", "work-items"])
+    def test_filter_count_and_pages(self, api_key_client, project, workspace, issue, state, route):
+        url = f"/api/v1/workspaces/{workspace.slug}/projects/{project.id}/{route}/"
+        done = State.objects.create(name="Done", group="completed", project=project, workspace=workspace)
+        second = Issue.objects.create(name="Second", project=project, state=state)
+        Issue.objects.create(name="Third", project=project, state=done)
+        Issue.objects.filter(pk=second.pk).update(updated_at=issue.updated_at)
+        params = {
+            "state": f"{state.pk},{done.pk}",
+            "state_group": "started,backlog",
+            "per_page": 1,
+            "order_by": "updated_at",
+        }
+        first = api_key_client.get(url, params).json()
+        assert first["total_count"] == first["total_pages"] == 2
+        assert first["next_page_results"]
+        last = api_key_client.get(url, {**params, "cursor": first["next_cursor"]}).json()
+        assert not last["next_page_results"]
+        assert [p["results"][0]["id"] for p in (first, last)] == sorted([str(issue.pk), str(second.pk)])
+        empty = api_key_client.get(url, {"state": str(state.pk), "state_group": "completed"}).json()
+        assert empty["total_count"] == 0 and empty["results"] == []
+
+    @pytest.mark.parametrize("route", ["issues", "work-items"])
+    @pytest.mark.parametrize("prefix", ["", "-"])
+    def test_module_order_has_one_row_per_item(self, api_key_client, workspace, project, state, issue, route, prefix):
+        url = f"/api/v1/workspaces/{workspace.slug}/projects/{project.id}/{route}/"
+        params = {"external_source": "sync", "per_page": 1, "order_by": f"{prefix}issue_module__module__name"}
+        Issue.objects.filter(pk=issue.pk).update(external_source="sync")
+        Issue.objects.create(name="Excluded", project=project, state=state, external_source="other")
+        for name in ("Alpha", "Zulu"):
+            module = Module.objects.create(project=project, name=name)
+            ModuleIssue.objects.create(project=project, module=module, issue=issue)
+        only = api_key_client.get(url, params).json()
+        assert only["total_count"] == only["total_pages"] == 1
+        assert not only["next_page_results"]
+
+        second = Issue.objects.create(name="Second", project=project, state=state, external_source="sync")
+        middle = Module.objects.create(project=project, name="Middle")
+        ModuleIssue.objects.create(project=project, module=middle, issue=second)
+        first = api_key_client.get(url, params).json()
+        assert first["total_count"] == first["total_pages"] == 2
+        assert first["next_page_results"]
+        last = api_key_client.get(url, {**params, "cursor": first["next_cursor"]}).json()
+        assert not last["next_page_results"]
+        expected = [str(issue.pk), str(second.pk)]
+        assert [p["results"][0]["id"] for p in (first, last)] == (expected[::-1] if prefix else expected)
+
+    @pytest.mark.parametrize("route", ["issues", "work-items"])
+    @pytest.mark.parametrize(
+        "timestamp", ["2026-01-01T12:00:00+01:99", "2026-01-01T12:00:00-00:60", "2026-01-01X12:00:00Z"]
+    )
+    def test_malformed_timestamp(self, api_key_client, workspace, project, route, timestamp):
+        url = f"/api/v1/workspaces/{workspace.slug}/projects/{project.id}/{route}/"
+        response = api_key_client.get(url, {"updated_after": timestamp})
+        assert response.status_code == 400
+        assert "updated_after" in response.json()
+
+    def test_incremental_cutoff_and_source(self, api_key_client, work_items_url, project, issue, state):
+        changed = Issue.objects.create(name="Changed", project=project, state=state, external_source="sync")
+        Issue.objects.create(name="Other", project=project, state=state, external_source="other")
+        Issue.objects.filter(pk=issue.pk).update(external_source="sync")
+        params = {"updated_after": issue.updated_at.isoformat(), "external_source": "sync"}
+        page = api_key_client.get(work_items_url, params).json()
+        assert page["total_count"] == 1
+        assert page["results"][0]["id"] == str(changed.pk)
+
+    @pytest.mark.parametrize(
+        "params",
+        [
+            {"state": "invalid"},
+            {"state_group": "started,"},
+            {"updated_after": "invalid"},
+            {"updated_after": "2026-01-01T12:00:00"},
+            {"external_id": "only"},
+            {"external_id": "", "external_source": "sync"},
+            {"external_source": " "},
+            {"external_id": "42", "external_source": "sync", "state_group": "started"},
+        ],
+    )
+    def test_invalid_filter_is_not_a_full_scan(self, api_key_client, work_items_url, params):
+        assert api_key_client.get(work_items_url, params).status_code == 400
+
+    def test_exact_lookup_and_duplicate(self, api_key_client, work_items_url, issue):
+        pair = {"external_id": "42", "external_source": "sync"}
+        Issue.objects.filter(pk=issue.pk).update(**pair)
+        assert api_key_client.get(work_items_url, pair).json()["id"] == str(issue.pk)
+        duplicate = api_key_client.post(work_items_url, {**pair, "name": "Duplicate"}, format="json")
+        assert duplicate.status_code == 409 and duplicate.json()["id"] == str(issue.pk)
+
+    def test_empty_html_create_clear_and_omit(self, api_key_client, work_items_url, mock_celery):
+        result = api_key_client.post(work_items_url, {"name": "Clear", "description_html": ""}, format="json")
+        assert result.status_code == 201, result.data
+        assert result.json()["description_html"] == "<p></p>"
+        url = f"{work_items_url}{result.json()['id']}/"
+        api_key_client.patch(url, {"description_html": "<p>keep</p>"}, format="json")
+        unchanged = api_key_client.patch(url, {"name": "Renamed"}, format="json")
+        assert unchanged.json()["description_html"] == "<p>keep</p>"
+        cleared = api_key_client.patch(url, {"description_html": ""}, format="json")
+        assert cleared.json()["description_html"] == "<p></p>"
+
+    def test_description_change_events_use_saved_html(
+        self, api_key_client, work_items_url, workspace, issue, mock_celery
+    ):
+        url = f"{work_items_url}{issue.pk}/"
+        Issue.objects.filter(pk=issue.pk).update(description_html="<p>keep</p>")
+        for payload, expected in [
+            ({"name": "Renamed"}, []),
+            ({"description_html": ""}, [("<p>keep</p>", "<p></p>")]),
+            ({"description_html": ""}, []),
+        ]:
+            with (
+                patch("plane.api.views.issue.issue_activity.delay") as activity,
+                patch.object(model_activity, "delay") as webhook,
+            ):
+                response = api_key_client.patch(url, payload, format="json")
+            assert response.status_code == 200
+            # Run both diff paths on the captured task inputs, without sending webhooks.
+            events = []
+            args = activity.call_args.kwargs
+            update_issue_activity(
+                args["requested_data"],
+                args["current_instance"],
+                args["issue_id"],
+                args["project_id"],
+                workspace.pk,
+                args["actor_id"],
+                events,
+                args["epoch"],
+            )
+            assert [(ev.old_value, ev.new_value) for ev in events if ev.field == "description"] == expected
+            with patch("plane.bgtasks.webhook_task.webhook_activity.delay") as dispatch:
+                model_activity.run(**webhook.call_args.kwargs)
+            changes = [call.kwargs for call in dispatch.call_args_list if call.kwargs["field"] == "description_html"]
+            assert [(ev["old_value"], ev["new_value"]) for ev in changes] == expected
+
+    def test_comments_cross_page(self, api_key_client, work_items_url, project, workspace, issue, create_user):
+        url = f"{work_items_url}{issue.pk}/comments/"
+        rows = IssueComment.objects.bulk_create(
+            [
+                IssueComment(
+                    project=project, workspace=workspace, issue=issue, actor=create_user, comment_html=f"<p>{i}</p>"
+                )
+                for i in range(201)
+            ]
+        )
+        # Put the lowest UUID last by time; the rest tie across the 200-row boundary.
+        ids = sorted(str(row.pk) for row in rows)
+        IssueComment.objects.filter(issue=issue).exclude(pk=ids[0]).update(created_at=issue.created_at)
+        ids.append(ids.pop(0))
+        for ordering in ("created_at", "-created_at", "unknown"):
+            params = {"order_by": ordering, "per_page": 200}
+            page = api_key_client.get(url, params).json()
+            end = api_key_client.get(url, {**params, "cursor": page["next_cursor"]}).json()
+            actual = [row["id"] for row in page["results"] + end["results"]]
+            assert actual == (ids if ordering == "created_at" else ids[::-1])
+
+    @pytest.mark.parametrize("group", ["completed", "cancelled"])
+    def test_terminal_comment(self, api_key_client, work_items_url, state, issue, group, mock_celery):
+        State.objects.filter(pk=state.pk).update(group=group)
+        url = f"{work_items_url}{issue.pk}/comments/"
+        result = api_key_client.post(url, {"comment_html": "<p>Verified</p>"}, format="json")
+        assert result.status_code == 201, result.data
+
+    def test_role_change_same_token(self, api_key_client, work_items_url, project, issue, mock_celery):
+        url = f"{work_items_url}{issue.pk}/"
+        membership = ProjectMember.objects.filter(project=project)
+        for role, expected in [(5, 403), (15, 200), (5, 403)]:
+            membership.update(role=role)
+            assert api_key_client.patch(url, {"name": "Edit"}, format="json").status_code == expected

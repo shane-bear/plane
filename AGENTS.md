@@ -1,5 +1,7 @@
 # Agent Development Guide
 
+DevelopmentPhase: Polish
+
 ## Commands
 
 - `pnpm dev` - Start all dev servers (web:3000, admin:3001, space:3002, live:3100); the API runs in Docker via `docker-compose-local.yml` on :8000
