@@ -8,6 +8,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
+from django.core import signing
 from django.db.models import Q
 from drf_spectacular.utils import PolymorphicProxySerializer
 from rest_framework.exceptions import ValidationError
@@ -20,9 +21,18 @@ from plane.api.views.issue import (
     work_item_filters,
 )
 from plane.api.views.user import WorkspaceListEndpoint
+from plane.api.work_item_cursor import PREFIX, SALT, StableWorkItemPageSerializer, _boundary
 from plane.db.models import Issue, User, Workspace, WorkspaceMember
 
 pytestmark = pytest.mark.unit
+
+
+@pytest.mark.parametrize("change", [{"id": 7}, {"id": "bad"}, {"time": None}, {"time": "2026-01-01T00:00:00"}])
+def test_invalid_signed_position_is_a_field_error(change):
+    payload = {"id": str(uuid4()), "time": "2026-01-01T00:00:00.123456+00:00", "scope": "test", **change}
+    with pytest.raises(ValidationError) as exc:
+        _boundary(PREFIX + signing.dumps(payload, salt=SALT), "test")
+    assert "cursor" in exc.value.detail
 
 
 def test_work_item_filters_intersect_csv_fields_and_source():
@@ -80,7 +90,8 @@ def test_work_item_schema_describes_page_and_exact_lookup():
     response = schema.get_response_serializers()[200].response
     assert isinstance(response, PolymorphicProxySerializer)
     assert response.resource_type_field_name is None
-    page, item = response.serializers
+    page, item, stable = response.serializers
+    assert stable is StableWorkItemPageSerializer
     assert item is IssueSerializer
     assert isinstance(page.fields["results"].child, IssueSerializer)
 

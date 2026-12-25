@@ -20,7 +20,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.http import HttpResponse
 from django.test import RequestFactory
 
-from plane.middleware.logger import APITokenLogMiddleware
+from plane.middleware.logger import APITokenLogMiddleware, logged_path
 
 
 @pytest.fixture
@@ -71,6 +71,17 @@ class TestAPITokenLogMiddleware:
         assert self.AUTHORIZATION not in log_data["headers"]
         assert self.COOKIE not in log_data["headers"]
         assert "[REDACTED]" in log_data["headers"]
+
+    @pytest.mark.parametrize("query", ["pagination=stable", "pagination=stable&cursor=sc1.in", "cursor=sc1.in"])
+    def test_stable_bookmarks_not_logged(self, middleware, request_factory, query):
+        request = request_factory.get("/api/v1/issues/?" + query, HTTP_X_API_KEY=self.API_KEY)
+        request.api_key_authenticated = True
+        response = HttpResponse(b'{"next_cursor":"sc1.out"}' if "stable" in query else b"{}")
+        with patch("plane.middleware.logger.process_logs") as logs:
+            middleware.process_request(request, response, request_body=b"")
+            assert "sc1." not in str(logs.delay.call_args.kwargs["log_data"])
+        assert "sc1." not in logged_path(request)
+        assert "cursor=2:1:0" in logged_path(request_factory.get("/api/v1/issues/?cursor=2:1:0"))
 
     def test_no_log_without_api_key(self, middleware, request_factory):
         request = request_factory.get("/api/v1/workspaces/")
