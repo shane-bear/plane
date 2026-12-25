@@ -13,7 +13,12 @@ from drf_spectacular.utils import PolymorphicProxySerializer
 from rest_framework.exceptions import ValidationError
 
 from plane.api.serializers import IssueSerializer
-from plane.api.views.issue import IssueCommentListCreateAPIEndpoint, IssueListCreateAPIEndpoint, work_item_filters
+from plane.api.views.issue import (
+    IssueCommentListCreateAPIEndpoint,
+    IssueListCreateAPIEndpoint,
+    _filter_uuids,
+    work_item_filters,
+)
 from plane.api.views.user import WorkspaceListEndpoint
 from plane.db.models import Issue, User, Workspace, WorkspaceMember
 
@@ -38,6 +43,29 @@ def test_invalid_csv_filters_report_the_field(key, invalid):
     valid = "high" if key == "priority" else str(uuid4())
     with pytest.raises(ValidationError) as exc:
         work_item_filters({key: invalid.format(valid)})
+    assert key in exc.value.detail
+
+
+@pytest.mark.parametrize("key", ["assignee", "label"])
+def test_uuid_filters_accept_standard_spellings_and_whitespace(key):
+    first, second, third, fourth = uuid4(), uuid4(), uuid4(), uuid4()
+    csv = f" {str(first).upper()}, {second.hex}, {third.urn}, {{{fourth}}} "
+    assert _filter_uuids({key: csv}, key) == [first, second, third, fourth]
+
+
+@pytest.mark.parametrize("key", ["assignee", "label"])
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        "111111111111111_2222222222222222",
+        "01111111-1111-1111-2222-222222222222-",
+        "{01111111-1111-1111-2222-222222222222",
+        "0111111111111111-2222222222222222",
+    ],
+)
+def test_uuid_filters_reject_nonstandard_spellings(key, invalid):
+    with pytest.raises(ValidationError) as exc:
+        work_item_filters({key: f"{uuid4()}, {invalid}"})
     assert key in exc.value.detail
 
 

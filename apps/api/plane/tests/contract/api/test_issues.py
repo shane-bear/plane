@@ -229,6 +229,15 @@ class TestWorkItemFilters:
         Label.objects.filter(pk=label.pk).delete()
         assert api_key_client.get(work_items_url, {"label": str(label.pk)}).json()["total_count"] == 0
 
+    @pytest.mark.parametrize("route", ["issues", "work-items"])
+    @pytest.mark.parametrize("key", ["assignee", "label"])
+    @pytest.mark.parametrize("value", ["111111111111111_2222222222222222", "{0}, {0}-"])
+    def test_malformed_uuid_filter_returns_field_error(self, api_key_client, workspace, project, route, key, value):
+        url = f"/api/v1/workspaces/{workspace.slug}/projects/{project.id}/{route}/"
+        response = api_key_client.get(url, {key: value.format(project.pk)})
+        assert response.status_code == 400
+        assert key in response.json()
+
     @pytest.mark.parametrize("key", ["assignee", "label", "priority"])
     def test_exact_lookup_rejects_list_filters(self, api_key_client, work_items_url, issue, key):
         params = {"external_id": "42", "external_source": "sync", key: "high" if key == "priority" else str(issue.pk)}

@@ -322,10 +322,23 @@ UPDATED_AFTER_PATTERN = re.compile(
 
 
 def _filter_uuids(params, key):
+    ids = []
     try:
-        return [uuid.UUID(value.strip()) for value in params[key].split(",")]
+        for token in params[key].split(","):
+            value = token.strip()
+            parsed = uuid.UUID(value)
+            # UUID() ignores misplaced hyphens and accepts numeric separators. Keep legacy state parsing unchanged.
+            if key in ("assignee", "label") and value.lower() not in (
+                str(parsed),
+                parsed.hex,
+                parsed.urn,
+                f"{{{parsed}}}",
+            ):
+                raise ValueError
+            ids.append(parsed)
     except ValueError:
         raise ValidationError({key: f"Expected comma-separated {key} UUIDs."}) from None
+    return ids
 
 
 def work_item_filters(params):
