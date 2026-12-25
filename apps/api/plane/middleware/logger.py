@@ -28,7 +28,11 @@ TRUNCATION_MARKER = "... [truncated]"
 
 
 def has_stable_cursor(request):
-    return any(value.startswith("sc1.") for value in request.GET.getlist("cursor"))
+    # Rejected requests may still carry an intact bookmark (e.g. pasted with whitespace).
+    cursors = request.GET.getlist("cursor")
+    return bool(cursors) and (
+        "stable" in request.GET.getlist("pagination") or any("sc1." in value for value in cursors)
+    )
 
 
 def logged_path(request):
@@ -152,6 +156,7 @@ class APITokenLogMiddleware:
             return
 
         try:
+            data = getattr(response, "data", None)
             log_data = {
                 # Tokenize the (high-entropy) API key into a stable, non-reversible
                 # identifier so logs can be correlated to a token without ever
@@ -168,7 +173,7 @@ class APITokenLogMiddleware:
                 # Even the first page can contain a signed continuation.
                 "response_body": (
                     "[REDACTED]"
-                    if request.GET.get("pagination") == "stable"
+                    if isinstance(data, dict) and data.get("pagination") == "stable"
                     else (self._safe_decode_body(response.content) if response.content else None)
                 ),
                 "response_code": response.status_code,

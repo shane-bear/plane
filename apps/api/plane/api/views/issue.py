@@ -421,8 +421,8 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
         operation_id="list_work_items",
         summary="List work items",
         description=(
-            "Match any comma-separated value within a filter and all filters together. "
-            "external_source alone filters the list. external_id requires external_source, "
+            "state, state_group, assignee, label and priority each match any comma-separated value. "
+            "Filters apply together. external_source matches one exact source. external_id requires external_source, "
             "cannot be combined with list filters and returns one item instead of a page. "
             "For forward-only scans use pagination=stable, ordered by creation time then UUID descending. "
             "Repeat all filters and fields on each page. This is a live list, not a snapshot. "
@@ -430,7 +430,13 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
         ),
         parameters=[
             OpenApiParameter("pagination", enum=["stable"], description="Omit for offset paging. Lists only."),
-            OpenApiParameter("cursor", description="Omit initially, then return next_cursor unchanged until null."),
+            OpenApiParameter(
+                "cursor",
+                description=(
+                    "Omit initially. Stop when next_page_results=false; otherwise return next_cursor unchanged. "
+                    "Only stable pages set next_cursor to null at the end."
+                ),
+            ),
             OpenApiParameter("per_page", type=int, description="1–1000 (default 1000). Keep fixed for stable scans."),
             EXTERNAL_ID_PARAMETER,
             EXTERNAL_SOURCE_PARAMETER,
