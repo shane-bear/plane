@@ -7,6 +7,7 @@ from rest_framework import serializers
 
 # Module imports
 from .base import DynamicBaseSerializer
+from plane.atpp.legacy import web_fields
 from plane.db.models import IssueView
 from plane.utils.issue_filters import issue_filters
 
@@ -49,6 +50,7 @@ class ViewIssueListSerializer(serializers.Serializer):
             "assignee_ids": self.get_assignee_ids(instance),
             "label_ids": self.get_label_ids(instance),
             "module_ids": self.get_module_ids(instance),
+            **web_fields(instance),
         }
         return data
 
