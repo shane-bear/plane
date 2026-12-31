@@ -173,6 +173,7 @@ class WorkspaceViewViewSet(BaseViewSet):
 
 
 class WorkspaceViewIssuesViewSet(BaseViewSet):
+    atpp_endpoint = True
     filter_backends = (ComplexFilterBackend,)
     filterset_class = IssueFilterSet
 
@@ -272,8 +273,9 @@ class WorkspaceViewIssuesViewSet(BaseViewSet):
         total_issue_count_queryset = copy.deepcopy(issue_queryset)
         total_issue_count_queryset = total_issue_count_queryset.only("id")
 
-        # Apply annotations to the issue queryset
-        issue_queryset = self.apply_annotations(issue_queryset)
+        # The workspace spreadsheet spans projects. Capture each row's policy,
+        # state and grade with its band, after applying the membership filter.
+        issue_queryset = self.apply_annotations(issue_queryset).select_related("state", "project", "assessment")
 
         # Issue queryset
         issue_queryset, order_by_param = order_issue_queryset(

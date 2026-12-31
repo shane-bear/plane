@@ -128,6 +128,36 @@ def test_mixed_projects_project_once_per_row_without_lazy_reads(pilot, django_as
 
 
 @pytest.mark.django_db
+def test_workspace_view_uses_each_projects_policy_and_omits_private_facts(session_client, pilot, create_user):
+    project, issue, _ = pilot
+    blank = Issue.objects.create(project=project, name="Unclassified")
+    control = Project.objects.create(workspace=project.workspace, name="Control", identifier="STD")
+    ProjectMember.objects.create(project=control, member=create_user, role=15)
+    State.objects.create(project=control, name="Intake", group="backlog", default=True)
+    control.refresh_from_db()
+    standard = Issue.objects.create(project=control, name="Standard", priority="low")
+    IssueAssessment.objects.create(issue=standard, kind="bug", code="ATPP-02", inputs={}, status="rated")
+    hidden = Project.objects.create(workspace=project.workspace, name="No membership", identifier="OUT")
+    State.objects.create(project=hidden, name="Hidden", default=True)
+    Issue.objects.create(project=hidden, name="Not visible")
+
+    path = f"/api/workspaces/{project.workspace.slug}/issues/"
+    r = session_client.get(path, {"layout": "spreadsheet", "sub_issue": "false"}, HTTP_PLANE_READ="atpp-v1-primary")
+    assert r.status_code == 200, r.content
+    assert r.get("Plane-Read") == "atpp-v1-primary" and r["Cache-Control"] == "no-store"
+    cards = {card["id"]: card for card in r.json()["results"]}
+    assert set(cards) == {str(i.pk) for i in (issue, blank, standard)}
+    assert cards[str(issue.pk)]["atpp"]["code"] == "ATPP-04"
+    assert cards[str(issue.pk)]["atpp"]["scope"] == "OutOfPhase"
+    assert cards[str(issue.pk)]["state_revision"] == 1
+    assert cards[str(issue.pk)]["policy_revision"] == project.policy_revision
+    assert cards[str(blank.pk)]["atpp"] is None
+    assert cards[str(standard.pk)]["policy_revision"] == control.policy_revision
+    assert "atpp" not in cards[str(standard.pk)] and cards[str(standard.pk)]["priority"] == "low"
+    assert "private:run" not in str(cards)
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize("route", ["issues/", "v2/issues/", "issues/{pk}/", "issues/list/", "issues-detail/", "number"])
 def test_web_field_selector_cannot_expand_private_data(session_client, pilot, route):
     project, issue, _ = pilot
