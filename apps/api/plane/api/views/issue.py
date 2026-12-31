@@ -31,6 +31,7 @@ from django.utils import timezone
 from django.conf import settings
 
 # Third party imports
+from crum import impersonate
 from rest_framework import status
 from rest_framework.exceptions import ParseError, ValidationError
 from rest_framework.permissions import SAFE_METHODS
@@ -340,7 +341,10 @@ def _write_issue(
                 return _issue_conflict(request, project, matches[0])
 
         previous = json.dumps(IssueSerializer(issue).data, cls=DjangoJSONEncoder) if issue else None
-        saved = serializer.save()
+        # The band audit runs before BaseModel stamps updated_by. Bind the
+        # authenticated API actor for this save, independent of middleware.
+        with impersonate(request.user):
+            saved = serializer.save()
         accepted = issue_update_data(serializer) if issue else request.data
         result = serializer.data
 

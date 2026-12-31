@@ -1,0 +1,1095 @@
+{
+  "scope": {
+    "run": "Plane-ATPP-1/implementation-review-2",
+    "phase": "Polish",
+    "base": "d53a64d1242a43cb5fa050ada4569110d9fbc73d",
+    "inputs": {
+      "7": "e718aa1f929bc698f9d05604523feb1323ae6a5e",
+      "8": "4023c79c98c71f14bc15906707ac2d57dbeb8cb2",
+      "9": "709e08550445edaadb8e06cdd44b51a1c056c033",
+      "union": "fdf8dc234c7ffe141c9009d70854fdc52966885d",
+      "evidence": "a905542cd1897085fc498d920a7b6e7529d26a6f",
+      "design": "21c85a197789e011654424fda0f6e67c926b1b7a"
+    },
+    "rubric": "contract 1 / docs/studio-plane-atpp.md sections 2–5, 7, 8 plus round 1 review deltas; synthetic development fixtures only, no held-out cases. Source at the given revision and test assertions are authoritative; citations and behavior checked separately.",
+    "prior_freeze": "6e0518808bc3415a8b01861c983de321dad6caef36252c6bda34c8aa259880eb",
+    "denominator": {
+      "A": 20,
+      "B": 18,
+      "C": 8,
+      "direct_deltas": 4,
+      "deferred_static": 5
+    },
+    "case_ids": [
+      "A01",
+      "A02",
+      "A03",
+      "A04",
+      "A05",
+      "A06",
+      "A07",
+      "A08",
+      "A09",
+      "A10",
+      "A11",
+      "A12",
+      "A13",
+      "A14",
+      "A15",
+      "A16",
+      "A17",
+      "A18",
+      "A19",
+      "A20",
+      "B01",
+      "B02",
+      "B03",
+      "B04",
+      "B05",
+      "B06",
+      "B07",
+      "B08",
+      "B09",
+      "B10",
+      "B11",
+      "B12",
+      "B13",
+      "B14",
+      "B15",
+      "B16",
+      "B17",
+      "B18",
+      "C01",
+      "C02",
+      "C03",
+      "C04",
+      "C05",
+      "C06",
+      "C07",
+      "C08"
+    ],
+    "missing": "Every subcase required. FAIL on mismatch, BLOCKED if any prerequisite or execution is missing, UNEVALUABLE if definition invalid. Keep all IDs. Previous observations stay on original revisions; a subset replay does not re-certify 46 scenarios. No merge or deployment decision.",
+    "direct_deltas": {
+      "api-band-event-actor": "A08/A19: authenticated API key overrides previous editor; no stale actor from a missing ambient user.",
+      "api-hard-delete-project-cascade": "A17: aged project and parent workspace cannot purge reserved keys, assessments, events or bound notes; ordinary cleanup continues.",
+      "relations-missing-projection": "A18/B03: primary-marked cold relation GET and both create directions; per-project revisions, graded/null/Standard, visibility and no private evidence.",
+      "web-mixed-rules-version-breaks-board": "A13/B03/B18: traverse mixed-rule rows, show stored version read-only, isolate scheduling, reject malformed data."
+    },
+    "checks": "Freeze candidate by exact source tree before scoring. Local PostgreSQL + Redis, Django checks, focused + local full suite, SDK unit/HTTP and evidence delta, pnpm check, services, i18n and Web production build. Keep mandatory Compose not run, baseline failures and topology/browser gaps separate."
+  },
+  "scope_sha256": "62ff5f354c7631497e2a5c171e1644d7a36a762d190a5bd51bd34b05fa19cb2c",
+  "source": {
+    "parent": "fdf8dc234c7ffe141c9009d70854fdc52966885d",
+    "delta_sha256": {
+      "apps/api/plane/api/views/issue.py": "234b69b67df7d7b1aa804d8bd9f4e41d4a410b58f5b0fa8e34aa0197180ecabb",
+      "apps/api/plane/app/serializers/issue.py": "330b828340de5859e100acda96f483362b51a5a53ef0ea7c72880020d4783a7c",
+      "apps/api/plane/app/views/issue/relation.py": "aa535fb21838c32514fc28df9bab0524ba3233f4b6dbe1246e88c8e584375c80",
+      "apps/api/plane/atpp/guards.py": "c52612ea39b0008010af7338faa4967529a6764f0b759d6cf76c8e65f1c8a685",
+      "apps/api/plane/atpp/legacy.py": "0d45b5d98cb02f3826188a8cd4a370956d917d945c33aa14f62e2201e7b91ea1",
+      "apps/api/plane/atpp/projection.py": "0ba83e418c747ee358354c8b01338e1d432ce093c5bc0770388d55f933f46135",
+      "apps/api/plane/atpp/read_filters.py": "4657b8cfb1dfd52c03ce179ad58df0d257a8a6aee76360216594334c45889a6c",
+      "apps/api/plane/bgtasks/deletion_task.py": "6781d9fecbc09c0c602e7f4192e55845f46335f8302f199174df40b3149f7608",
+      "apps/api/plane/tests/contract/api/test_atpp_policy.py": "3acda24fba4178da0b88d449eab63225b1a8f289010bb7a7e9fc5695d4cb473a",
+      "apps/api/plane/tests/contract/api/test_atpp_reads.py": "85d9135dd4bfefa35e5db3e724a4cc2478a977b252340c6030b8abeb0d7fe254",
+      "apps/api/plane/tests/contract/api/test_atpp_web_snapshot.py": "7778a29519f0cc6628bcd968f9004dd12046ea33fbb6d85bfc17251d8fd6521c",
+      "apps/api/plane/tests/contract/api/test_atpp_writers.py": "21ef9026e39997f78c856916a0233eac57b67e250bc6a37c3bd9e53f757b9cce",
+      "apps/web/components/atpp/board.tsx": "9a337368cdfc770272bf467b96ddd6ac522d7a5c1d320624c6565b00e8050ab3",
+      "apps/web/services/issue/issue_relation.service.ts": "c6e7ce8999ce650d6e317a13b7707cd51f2d448cb7a440d9b04c685de2658989",
+      "packages/services/src/atpp/assessment.ts": "6a860fb04ed9d3b63da50f35574ca5e5eb7829a44b27f1ffb66f1613964386dc",
+      "packages/services/src/atpp/atpp.test.ts": "008a13b3cf9927c7b77f4b574e7137d4a1ffcf15bc491edca4ec398c985f438f",
+      "packages/services/src/atpp/client.ts": "101641aed6688da9c12c94177045df15bb81e940b3218d14a91a70817194f4bc"
+    },
+    "digest": "441bd95a78ef2b74ad9e1c9f1ed30dabefe53a63c93df4227c7220fe2e5d0465"
+  },
+  "previous_union": {
+    "paths": {
+      "7": 63,
+      "8": 19,
+      "9": 64
+    },
+    "disjoint": 146,
+    "all_files": 5308,
+    "mode_blob_mismatches": 0,
+    "tree": "0a0269b456454119f7e01ae481dc5347a9ab9d3d"
+  },
+  "project": "shane-bear/plane",
+  "source_convention": "Current product files and tests refer to heads.union; worklog files are on this evidence commit. Previous observations and reproductionBefore refer to scope.inputs, with the same newly added test methods applied to the old product. No prior score is copied forward. Scope and source digest use the run.json coordinates_serialization convention on scope and source.delta_sha256 respectively.",
+  "heads": {
+    "7": "4de223d60bf1f74e6e9f8d39a91498ce1678b3d7",
+    "8": "4023c79c98c71f14bc15906707ac2d57dbeb8cb2",
+    "9": "b7b9bd2f19666efb696d57beb8a434322251b173",
+    "union": "f37295022cf9f891bfec66f842114179b27a9cc6"
+  },
+  "union_check": {
+    "paths": {
+      "7": 64,
+      "8": 19,
+      "9": 65
+    },
+    "disjoint": 148,
+    "all_files": 5308,
+    "mode_blob_mismatches": 0,
+    "tree": "8fafc6a44c3a2777984593c1a01a4af7a72c614b"
+  },
+  "reviews": [
+    "https://github.com/shane-bear/plane/pull/7#issuecomment-8251084149",
+    "https://github.com/shane-bear/plane/pull/8#issuecomment-8251085028",
+    "https://github.com/shane-bear/plane/pull/9#issuecomment-8251086389"
+  ],
+  "findings": [
+    {
+      "findingId": "api-band-event-actor",
+      "module": "#7",
+      "developmentPhase": "Polish",
+      "source": "implementation review 1",
+      "revision": "fdf8dc234c7ffe141c9009d70854fdc52966885d",
+      "severity": "S2",
+      "probability": "P2",
+      "priority": "ATPP-05",
+      "directRequirement": true,
+      "decision": "fix",
+      "trigger": "API-key priority edit of an assessed Standard item after a different editor.",
+      "effect": "An ambient user is not an explicit attribution guarantee. Without request context the previous editor was credited.",
+      "action": "Bind the authenticated request user for serializer.save only; never substitute the last editor in the band event.",
+      "reproductionBefore": "Correction to the original trigger: with stock middleware the baseline passed (1/1). DRF 3.18.3 Request.user writes through to the underlying request and django-crum 0.7.9 signals._get_current_user_from_request reads it dynamically. Without CurrentRequestUserMiddleware the old code failed (1/1 stale actor).",
+      "reproductionAfter": "Both variants passed (2/2): high to low, API-key actor and dispute recorded.",
+      "evidenceRefs": [
+        "apps/api/plane/api/views/issue.py:343-349",
+        "apps/api/plane/atpp/guards.py:128-145",
+        "apps/api/plane/tests/contract/api/test_atpp_policy.py:151-165"
+      ],
+      "acceptanceImpact": "Self-check on changed behavior only; independent re-review and required checks are separate.",
+      "scope": "in phase and direct",
+      "reason": "Misattribution impairs the audit on API-key edits without ambient context. S2/P2 retained from review, not an incidence estimate; stock middleware control passed.",
+      "contract_lines": [147, 161],
+      "dependency_refs": [
+        "djangorestframework 3.18.3 rest_framework/request.py:239-250",
+        "django-crum 0.7.9 crum/signals.py:17-23"
+      ]
+    },
+    {
+      "findingId": "api-hard-delete-project-cascade",
+      "module": "#7",
+      "developmentPhase": "Polish",
+      "source": "implementation review 1",
+      "revision": "fdf8dc234c7ffe141c9009d70854fdc52966885d",
+      "severity": "S1",
+      "probability": "P3",
+      "priority": "ATPP-06",
+      "directRequirement": true,
+      "decision": "fix",
+      "trigger": "A retired project or its workspace reaches the age threshold.",
+      "effect": "Cascades can destroy reservations, assessment and policy history, or a bound operation receipt.",
+      "action": "Preserve the owning workspace, project, issue, state and note description in direct sweeps and skip their second unfiltered sweep. Ordinary retired projects remain eligible.",
+      "reproductionBefore": "8/8 failed on the original implementation. Excluding only Project from the fallback is insufficient: explicit parent sweeps run first. After guarding both parents, 2/8 note cases still failed because deleting Description cascades to IssueComment.",
+      "reproductionAfter": "8/8 passed after guarding descriptions too. Reasons tested independently: external pair, assessment plus both types of issue event, policy event, bound note; each with and without workspace retirement. Zero-day threshold exercises eligibility, not wall-clock aging. No running Celery worker.",
+      "evidenceRefs": [
+        "apps/api/plane/bgtasks/deletion_task.py:142-168",
+        "apps/api/plane/bgtasks/deletion_task.py:184-188",
+        "apps/api/plane/bgtasks/deletion_task.py:207-213",
+        "apps/api/plane/db/models/issue.py:463-467",
+        "apps/api/plane/tests/contract/api/test_atpp_writers.py:132-176",
+        "apps/api/plane/bgtasks/deletion_task.py:180-182"
+      ],
+      "acceptanceImpact": "Self-check on changed behavior only; independent re-review and required checks are separate.",
+      "scope": "in phase and direct",
+      "reason": "Permanent loss if a reservation-bearing project reaches its hard-delete sweep. The unusual prerequisite is the basis for P3.",
+      "contract_lines": [153, 314]
+    },
+    {
+      "findingId": "relations-missing-projection",
+      "module": "#7 + #9",
+      "developmentPhase": "Polish",
+      "source": "implementation review 1",
+      "revision": "fdf8dc234c7ffe141c9009d70854fdc52966885d",
+      "severity": "S2",
+      "probability": "P2",
+      "priority": "ATPP-05",
+      "directRequirement": true,
+      "decision": "fix",
+      "trigger": "Cold cross-project relation list or either direction of create, before target detail hydration.",
+      "effect": "Valid native items lacked the revisioned summary and looked incompatible.",
+      "action": "Apply web_rows to all visible GET groups (the list bypasses both serializers); use joined authorized targets and web_fields in both create serializers. Mark GET and POST as primary on the client and acknowledge them on the server.",
+      "reproductionBefore": "2/2 original tests failed on the missing primary echo. Static inspection also showed no metadata on the list or either create projection.",
+      "reproductionAfter": "2/2 directional route tests passed: rated, unclassified, Standard omission, hidden target, revisions and redacted evidence. Primary-echo unit and cold Chromium drill-down passed.",
+      "evidenceRefs": [
+        "apps/api/plane/app/views/issue/relation.py:57-61",
+        "apps/api/plane/app/views/issue/relation.py:143-148",
+        "apps/api/plane/app/views/issue/relation.py:218-234",
+        "apps/api/plane/app/views/issue/relation.py:256-300",
+        "apps/api/plane/app/serializers/issue.py:459-460",
+        "apps/api/plane/app/serializers/issue.py:502-503",
+        "apps/web/services/issue/issue_relation.service.ts:18-36",
+        "apps/api/plane/tests/contract/api/test_atpp_web_snapshot.py:130-164",
+        "packages/services/src/atpp/atpp.test.ts:22-26",
+        "worklog/atpp/browser/review-2.mjs:10-42",
+        "worklog/atpp/media/cold-relations.png",
+        "apps/api/plane/atpp/legacy.py:171-217"
+      ],
+      "acceptanceImpact": "Self-check on changed behavior only; independent re-review and required checks are separate.",
+      "scope": "in phase and direct",
+      "reason": "A normal cold navigation to a related native item could show a false incompatibility and block using the badge. Both directions are possible.",
+      "contract_lines": [88, 388]
+    },
+    {
+      "findingId": "web-mixed-rules-version-breaks-board",
+      "module": "#9 + #7",
+      "developmentPhase": "Polish",
+      "source": "implementation review 1",
+      "revision": "fdf8dc234c7ffe141c9009d70854fdc52966885d",
+      "severity": "S2",
+      "probability": "P2",
+      "priority": "ATPP-05",
+      "directRequirement": true,
+      "decision": "fix",
+      "trigger": "At least one row uses a stored rules version other than the current policy.",
+      "effect": "A valid page could abort the board; ordering on the server could also rank old codes as if current.",
+      "action": "Keep validating the envelope, separate incompatible assessments from current queues, display the version without enabling regrade, and withhold current scope, exact-code matches and rank from older scales.",
+      "reproductionBefore": "Old Web client rejected a noncurrent version; new mixed-page test with null historical scope failed before the fix. Baseline database query also placed historical 02 ahead of current 04. The second red case was a whitespace-only version: unsupported_contract instead of projection_incomplete.",
+      "reproductionAfter": "Two pages, historical detail, attempted regrade without dispatch, four malformed cases, and server order/filters passed. Chromium showed one admitted item, a separate ATPP-1.0 item with no form, and an editable current item.",
+      "evidenceRefs": [
+        "packages/services/src/atpp/client.ts:179-211",
+        "packages/services/src/atpp/client.ts:302-320",
+        "packages/services/src/atpp/client.ts:363-366",
+        "packages/services/src/atpp/assessment.ts:34-70",
+        "apps/web/components/atpp/board.tsx:132-158",
+        "apps/web/components/atpp/common.tsx:31-40",
+        "apps/web/components/atpp/drawer.tsx:177-181",
+        "apps/api/plane/atpp/projection.py:76-80",
+        "apps/api/plane/atpp/read_filters.py:27-43",
+        "apps/api/plane/atpp/read_filters.py:103-113",
+        "apps/api/plane/tests/contract/api/test_atpp_reads.py:230-244",
+        "packages/services/src/atpp/atpp.test.ts:258-285",
+        "worklog/atpp/browser/review-2.mjs:44-72",
+        "worklog/atpp/media/mixed-rules.png",
+        "worklog/atpp/media/historical-read-only.png"
+      ],
+      "acceptanceImpact": "Self-check on changed behavior only; independent re-review and required checks are separate.",
+      "scope": "in phase and direct",
+      "reason": "One incompatible historical grade could disable Views for the entire project after a rules change. The reproduction is conditional, not a prevalence estimate.",
+      "contract_lines": [118, 390]
+    }
+  ],
+  "additional_review_notes": [
+    {
+      "findingId": "web-create-explicit-null",
+      "module": "#7",
+      "source": "implementation review 1",
+      "revision": "f37295022cf9f891bfec66f842114179b27a9cc6",
+      "developmentPhase": "Polish",
+      "priority": "ATPP-10",
+      "severity": "S3",
+      "probability": "P3",
+      "directRequirement": false,
+      "decision": "defer",
+      "acceptanceImpact": "outside Polish 01-07; no acceptance waiver",
+      "trigger": "Web create supplies both external fields as null.",
+      "effect": "Field presence selects required pair validation; omission works.",
+      "evidenceRefs": ["apps/api/plane/atpp/changes.py:165-175"],
+      "reproduction": "Static only this round.",
+      "reason": "Retain for later input normalization review.",
+      "scope": "outside Polish 01-07",
+      "rating_context": "Limited to callers explicitly supplying two nulls rather than omitting the optional identity."
+    },
+    {
+      "findingId": "project-lock-permission-recheck",
+      "module": "#7",
+      "source": "implementation review 1",
+      "revision": "f37295022cf9f891bfec66f842114179b27a9cc6",
+      "developmentPhase": "Polish",
+      "priority": "ATPP-10",
+      "severity": "S3",
+      "probability": "P3",
+      "directRequirement": false,
+      "decision": "defer",
+      "acceptanceImpact": "outside Polish 01-07; no acceptance waiver",
+      "trigger": "The explicit permission check in _write_issue follows lock_project.",
+      "effect": "Correction: the claim that this is the first permission check on ordinary HTTP requests is not supported. Both initial methods delegate to DRF APIView.initial (3.18.3 views.py:418-421), which checks permissions before the handler. The second check under lock is intentional per section 4.",
+      "evidenceRefs": ["apps/api/plane/api/views/base.py:45-62", "apps/api/plane/api/views/issue.py:301-311"],
+      "reproduction": "Static only this round.",
+      "reason": "Retain reviewer note; do not move the locked recheck. No unauthorized lock acquisition demonstrated.",
+      "scope": "outside Polish 01-07",
+      "rating_context": "No demonstrated impact on stock dispatch. Retain the original grade as a review note, not a confirmed defect.",
+      "contract_lines": [139, 143],
+      "dependency_refs": ["djangorestframework 3.18.3 rest_framework/views.py:418-421"]
+    },
+    {
+      "findingId": "sdk-duplicate-headers",
+      "module": "#8",
+      "source": "implementation review 1",
+      "revision": "f37295022cf9f891bfec66f842114179b27a9cc6",
+      "developmentPhase": "Polish",
+      "priority": "ATPP-10",
+      "severity": "S3",
+      "probability": "P3",
+      "directRequirement": false,
+      "decision": "defer",
+      "acceptanceImpact": "outside Polish 01-07; no acceptance waiver",
+      "trigger": "A proxy emits duplicate response headers.",
+      "effect": "Converting header pairs to a dict can collapse duplicate values.",
+      "evidenceRefs": ["tools/studio_atpp/studio_atpp/wire.py:86-97"],
+      "reproduction": "Static only this round.",
+      "reason": "Defer duplicate-marker handling to transport work.",
+      "scope": "outside Polish 01-07",
+      "rating_context": "Requires duplicate headers; no observed duplicate on the direct HTTP path."
+    },
+    {
+      "findingId": "web-drag-position",
+      "module": "#9",
+      "source": "implementation review 1",
+      "revision": "f37295022cf9f891bfec66f842114179b27a9cc6",
+      "developmentPhase": "Polish",
+      "priority": "ATPP-09",
+      "severity": "S3",
+      "probability": "P2",
+      "directRequirement": false,
+      "decision": "defer",
+      "acceptanceImpact": "outside Polish 01-07; no acceptance waiver",
+      "trigger": "A state drag also supplies a vertical position.",
+      "effect": "State CAS omits sort_order; the drop position is not persisted.",
+      "evidenceRefs": ["apps/web/store/issue/helpers/base-issues.store.ts:587-609"],
+      "reproduction": "Static only this round.",
+      "reason": "Defer manual ordering to drag work.",
+      "scope": "outside Polish 01-07",
+      "rating_context": "Applies to cross-state reordering on drag, not to the state transition itself."
+    },
+    {
+      "findingId": "web-non-json-retry",
+      "module": "#9",
+      "source": "implementation review 1",
+      "revision": "f37295022cf9f891bfec66f842114179b27a9cc6",
+      "developmentPhase": "Polish",
+      "priority": "ATPP-10",
+      "severity": "S3",
+      "probability": "P3",
+      "directRequirement": false,
+      "decision": "defer",
+      "acceptanceImpact": "outside Polish 01-07; no acceptance waiver",
+      "trigger": "A marked non-transient 4xx GET has a non-JSON body.",
+      "effect": "The parsing exception may cause bounded redundant retries.",
+      "evidenceRefs": ["packages/services/src/atpp/client.ts:85-111"],
+      "reproduction": "Static only this round.",
+      "reason": "Defer HTTP error classification to transport work.",
+      "scope": "outside Polish 01-07",
+      "rating_context": "Requires a marked non-JSON error; limited to extra reads, not write retries."
+    }
+  ],
+  "checks": {
+    "environment": "Linux x86_64; Python 3.12.14, Django 5.2.20, DRF 3.18.3, pytest 9.0.3, Ruff 0.9.7, uv 0.12.21, PostgreSQL 15.18, Redis 7.0.15. Synthetic development fixtures on local services; no live data or running workers. Node 22.24.0, pnpm 11.10.0, Playwright Core 1.60.0, Chromium 149 package.",
+    "limits": "Author verification, not approval. Do not sum overlapping suites or infer hosted CI, production behavior, or all-scenario acceptance.",
+    "red": "Prior source with the new Django tests: 12 failed / 1 passed. Prior services with the new historical tests: 2 failed / 77 passed (before adding the cold-echo unit). First retention correction left two failing note cases. Ruff also flagged long lines; fixed and rechecked. An initial migration check warned the scratch database was absent; created a fresh empty database and repeated after migration without the warning.",
+    "api": "Ruff check, manage.py check, fresh migrate through db.0129 and makemigrations --check --dry-run clean. 237 focused tests passed: 206 ATPP including 13 new regression instances, 25 relation visibility and 6 link/relation project-scope checks. 128 warnings; no skips.",
+    "migration": "Separate disposable db.0128 seed → db.0129. Historical snapshot identical; both aliases and both sort directions returned identical lists of five IDs and five bands before and after. 12/12 protected method/route checks per revision.",
+    "sdk": "Unchanged #8. Ruff and Python 3.11.2 unittest 36/36. Offline build and installation in an empty Linux Python 3.12.14 environment: version 1.0.0, all 15 package files byte-identical including three profiles and SKILL.md. With no config, installed plane doctor exited 1 with binding_required, write_effect none (expected negative control). No target-host or Windows test.",
+    "http": "16 SDK integration + 12 supplemental tests passed together against the same product bytes in the evidence checkout. 10 warnings; no skips.",
+    "web": "80/80 Vitest cases in three service files on both integrated and Web trees, including six new cases. No new hardcoded strings; sync:check --ci clean. Production SPA built on integrated source. Existing Vite config-loader and project warnings remain.",
+    "pnpm_check": {
+      "integrated": "56/56 (28 cached)",
+      "7": "56/56 (56 cached)",
+      "8": "56/56 (56 cached)",
+      "9": "56/56 (56 cached)"
+    },
+    "browser": "1/1 fresh Chromium context, desktop en-US. Primary relation request and echo 200, native REEF-1 at 04 and Standard CTRL-1 at Low. Cross-project keyboard navigation and mixed-scale board assertions passed. React #418 and intake-state 404 were observed again on the candidate; the preview observation is historical. No root-cause attribution.",
+    "full_django": {
+      "status": "FAIL",
+      "candidate": {
+        "passed": 2751,
+        "failed": 7,
+        "parallel_passed": 2733,
+        "serial_passed": 18
+      },
+      "base": {
+        "passed": 2541,
+        "failed": 7,
+        "parallel_passed": 2523,
+        "serial_passed": 18
+      },
+      "same_failed_node_ids": [
+        "plane/tests/contract/api/test_generic_asset_patch_scope.py::TestGenericAssetPatchScope::test_patch_does_not_unset_is_uploaded",
+        "plane/tests/contract/api/test_generic_asset_patch_scope.py::TestGenericAssetPatchScope::test_uploader_can_confirm_own_upload",
+        "plane/tests/contract/api/test_module_reorder.py::TestModuleReorderAPI::test_update_sort_order_changes_manual_list_order",
+        "plane/tests/contract/app/test_static_asset_disposition_app.py::test_spaces_asset_disposition_follows_allow_list[image/png-inline-image/png]",
+        "plane/tests/contract/app/test_static_asset_disposition_app.py::test_spaces_asset_disposition_follows_allow_list[image/svg+xml-attachment-None]",
+        "plane/tests/contract/app/test_undecorated_action_authz_app.py::TestWorkItemByIdentifierGuestScope::test_non_member_is_refused",
+        "plane/tests/unit/serializers/test_dynamic_fields.py::test_fields_restricts_output_not_input"
+      ],
+      "comparison": "Re-executed both; sets also exactly equal run.json#checks.full_django.same_failed_node_ids. R3 candidate: 2738 passed and 7 failed; 13 new cases now pass. Equal failure IDs are not a pass or a root-cause diagnosis."
+    },
+    "mandatory_compose": {
+      "status": "BLOCKED",
+      "reason": "docker-compose-test.yml not run. No Docker CLI/socket here and no authorization for container operations. The local suite does not substitute for this gate."
+    },
+    "not_reverified": "ATPP-11: live streaming replica, actual mixed-node rolling deploy, live Celery worker replay, production-scale imports, target-host install, Windows ACLs, full browser/locale/accessibility matrix, React #418 and intake-state 404 causes. The frozen-replica timeline 404s on both builds remain as recorded in pilot.json#timeline_control.",
+    "api_regressions": [
+      {
+        "node_id": "plane/tests/contract/api/test_atpp_policy.py::test_standard_band_event_uses_api_key_actor[True]",
+        "before": "PASS",
+        "intermediate": "PASS",
+        "after": "PASS"
+      },
+      {
+        "node_id": "plane/tests/contract/api/test_atpp_policy.py::test_standard_band_event_uses_api_key_actor[False]",
+        "before": "FAIL",
+        "intermediate": "PASS",
+        "after": "PASS"
+      },
+      {
+        "node_id": "plane/tests/contract/api/test_atpp_reads.py::test_historical_rules_do_not_join_current_scheduling",
+        "before": "FAIL",
+        "intermediate": "PASS",
+        "after": "PASS"
+      },
+      {
+        "node_id": "plane/tests/contract/api/test_atpp_web_snapshot.py::test_cold_relation_cards_use_the_visible_targets_policy[relates_to]",
+        "before": "FAIL",
+        "intermediate": "PASS",
+        "after": "PASS"
+      },
+      {
+        "node_id": "plane/tests/contract/api/test_atpp_web_snapshot.py::test_cold_relation_cards_use_the_visible_targets_policy[blocking]",
+        "before": "FAIL",
+        "intermediate": "PASS",
+        "after": "PASS"
+      },
+      {
+        "node_id": "plane/tests/contract/api/test_atpp_writers.py::test_purge_preserves_retired_project_evidence[False-key]",
+        "before": "FAIL",
+        "intermediate": "PASS",
+        "after": "PASS"
+      },
+      {
+        "node_id": "plane/tests/contract/api/test_atpp_writers.py::test_purge_preserves_retired_project_evidence[False-assessment]",
+        "before": "FAIL",
+        "intermediate": "PASS",
+        "after": "PASS"
+      },
+      {
+        "node_id": "plane/tests/contract/api/test_atpp_writers.py::test_purge_preserves_retired_project_evidence[False-policy]",
+        "before": "FAIL",
+        "intermediate": "PASS",
+        "after": "PASS"
+      },
+      {
+        "node_id": "plane/tests/contract/api/test_atpp_writers.py::test_purge_preserves_retired_project_evidence[False-note]",
+        "before": "FAIL",
+        "intermediate": "FAIL",
+        "after": "PASS"
+      },
+      {
+        "node_id": "plane/tests/contract/api/test_atpp_writers.py::test_purge_preserves_retired_project_evidence[True-key]",
+        "before": "FAIL",
+        "intermediate": "PASS",
+        "after": "PASS"
+      },
+      {
+        "node_id": "plane/tests/contract/api/test_atpp_writers.py::test_purge_preserves_retired_project_evidence[True-assessment]",
+        "before": "FAIL",
+        "intermediate": "PASS",
+        "after": "PASS"
+      },
+      {
+        "node_id": "plane/tests/contract/api/test_atpp_writers.py::test_purge_preserves_retired_project_evidence[True-policy]",
+        "before": "FAIL",
+        "intermediate": "PASS",
+        "after": "PASS"
+      },
+      {
+        "node_id": "plane/tests/contract/api/test_atpp_writers.py::test_purge_preserves_retired_project_evidence[True-note]",
+        "before": "FAIL",
+        "intermediate": "FAIL",
+        "after": "PASS"
+      }
+    ],
+    "attempt_policy": "One observation per node per column: scope.inputs.union with the new API tests; intermediate with parent reservations but before the Description guard; final focused suite on the frozen candidate. Separate local full run also includes these nodes.",
+    "coverage_boundaries": "Browser assertions cover one production-bundle session on a synthetic primary. Migration and route checks use separate development fixtures. The full replay status below concerns prior probes only. No current acceptance verdict or release recommendation."
+  },
+  "replay": [
+    "Use the union SHA or this evidence checkout for product sources. Use this checkout for worklog/atpp. Apply run.json#replay.backend and #replay.migration to disposable local databases, not an existing installation. Use the same schema, roles, project profiles, clocks and ordering as run.json#freeze unless specified here. Use the exact published preview commit separately as the full Django control.",
+    "For the focused pytest command include plane/tests/contract/app/test_issue_relation_visibility_app.py and plane/tests/contract/api/test_work_item_link_relation_project_scope.py. For the 13 new cases select -k \"standard_band_event_uses_api_key or purge_preserves_retired or cold_relation_cards or historical_rules_do_not\". To reproduce the red control apply the four changed test_atpp_*.py files and the historical cases in atpp.test.ts to scope.inputs.union only.",
+    "Repeat the integration and supplemental tests as in run.json. For full local pytest run each revision separately. In a local pytest plugin select an isolated Redis DB number (1 + numeric gw worker suffix) per xdist worker; run the serial file separately. Local test settings and synthetic storage configuration only.",
+    "From the repository root after frozen-lockfile install: pnpm check; pnpm --filter=@plane/services run test; pnpm --filter=@plane/i18n sync:check --ci; pnpm --filter=@plane/i18n check:hardcoded --base d53a64d1242a43cb5fa050ada4569110d9fbc73d; set loopback VITE_API_BASE_URL and VITE_WEB_BASE_URL and run pnpm --filter web build. For SDK run the unit command from run.json, then uv build --offline --wheel from an exported copy of tools/studio_atpp with build dependencies cached. Install that single wheel in a fresh venv via uv pip install --offline --no-index and compare the installed package files against the export outside the source tree.",
+    "Browser variant: use the synthetic, onboarded workspace administrator and project identifiers from run.json#replay.browser. Fresh migrated test database, primary only, independent loopback SPA and API, in-memory broker and no workers. Set RIDE to ATPP Explore, REEF to ATPP Build, CTRL to Standard. Use Backlog (default), In progress and Done; all items start in Backlog at state revision 1. Create RIDE-1 Anchor (unclassified), RIDE-2 Current sample (S1/P1, 02), RIDE-3 Historical sample (stored ATPP-1.0 S1/P2, 04), REEF-1 Cold native target (S1/P2, 04), CTRL-1 Cold standard target (Low). Use synthetic ORM fixtures, high band and one rated assessment + one revision-1 event with untested TR for each rated item. Relate RIDE-1 to both other projects’ targets using relates_to. No production data or external network traffic.",
+    "Open a new 1550x1000 UTC en-US Playwright page with only the temporary synthetic session. Block non-loopback traffic. Import browser/review-2.mjs with {page,base,id,capture} per run.json, id = RIDE project UUID. Start on a blank page instead of the list. The script owns navigation and assertions; capture saves named screenshots."
+  ],
+  "evidence_sha256": {
+    "worklog/atpp/media/cold-relations.png": "4dd1553168ae70570752ba006c87ec9720851c934b443d4c7eac173902961af7",
+    "worklog/atpp/media/mixed-rules.png": "41551450ffca4c1145496f4515208b294f19e48ea4c341fad49e5025f3a569dc",
+    "worklog/atpp/media/historical-read-only.png": "618e055bee2407f157f5258774f55eec304a049ccc8128469c03fb0486c8ff18",
+    "worklog/atpp/browser/review-2.mjs": "0ef91b16128160f83b3e9139471832c889d81660a417edb4b5489c69254833da",
+    "worklog/atpp/run.json": "a08559e341525f921c5a726628e5c4d1a167173f020bacab407970e0294300c6",
+    "worklog/atpp/cases.json": "dd116adf0ac931abd1d49fb72977ba08a4b556e1b34704f9b11deeef0842c439",
+    "worklog/atpp/pilot.json": "2a1061d67d80332631b7b57f723e75191528b06c86985fc18a28ea43ac2ed0bf",
+    "worklog/atpp/migration.py": "c91bb261b44a714ee6136141346013321e5ef6e17d1b5321602129b4ddba6184",
+    "worklog/atpp/standard.py": "c7d66433d76d726eba1b4259315edfd23f0e03b63ff734e054d0a1a47980978f",
+    "worklog/atpp/routes.py": "1eb8d4a131ac79975a52bde6c13a1ff1802e278337d0b12f0c33ab9fca5b335b",
+    "worklog/atpp/test_acceptance_delta.py": "c0e0e229a0697559ea10493786fe75790be1103d812167065111cbc811a52144"
+  },
+  "evidence_index": {
+    "policy": "Evidence replay, not an independent acceptance score. Keep all 46 section 8 rows, including every missing step. Original requirements, subcases, observed values and results remain in cases.json at scope.inputs.evidence. PASS here means the listed prior probes re-executed successfully, not that the listed probes prove every requirement. BLOCKED means at least one previous browser, lag or pilot artifact was not reproduced on the new snapshot. See prior_only; never reuse those observations as a fresh pass. New regressions are additional coverage, not replacements.",
+    "method": "Verified each design line and exact requirement against the frozen row. Mapped prior Python line ranges to named test functions, verified unchanged function ASTs at the new locations and matched executed PASS output. Standalone migration and route probes were run separately. Python locators after # are current; relative browser/media paths refer to worklog/atpp.",
+    "sources": {
+      "test_acceptance_delta.py": "worklog/atpp/test_acceptance_delta.py",
+      "test_plane.py": "tools/studio_atpp/integration/test_plane.py",
+      "test_contract.py": "tools/studio_atpp/tests/test_contract.py",
+      "test_atpp_rules.py": "apps/api/plane/tests/unit/test_atpp_rules.py",
+      "test_atpp_reads.py": "apps/api/plane/tests/contract/api/test_atpp_reads.py",
+      "test_atpp_intake.py": "apps/api/plane/tests/contract/api/test_atpp_intake.py",
+      "test_atpp_web_snapshot.py": "apps/api/plane/tests/contract/api/test_atpp_web_snapshot.py",
+      "test_atpp_legacy.py": "apps/api/plane/tests/contract/api/test_atpp_legacy.py",
+      "test_atpp_changes.py": "apps/api/plane/tests/contract/api/test_atpp_changes.py",
+      "test_atpp_writers.py": "apps/api/plane/tests/contract/api/test_atpp_writers.py",
+      "test_atpp_policy.py": "apps/api/plane/tests/contract/api/test_atpp_policy.py"
+    },
+    "results": {
+      "A": {
+        "PASS": 14,
+        "BLOCKED": 6
+      },
+      "B": {
+        "PASS": 13,
+        "BLOCKED": 5
+      },
+      "C": {
+        "BLOCKED": 2,
+        "PASS": 6
+      }
+    },
+    "rows": [
+      {
+        "id": "A01",
+        "design_line": 406,
+        "replayed": [
+          "migration.py",
+          "standard.py",
+          "test_acceptance_delta.py#L483-L534",
+          "test_plane.py#L372-L379",
+          "test_atpp_reads.py#L128-L139"
+        ],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "A02",
+        "design_line": 407,
+        "replayed": [
+          "test_atpp_policy.py#L69-L102",
+          "test_atpp_policy.py#L105-L121",
+          "test_acceptance_delta.py#L41-L96"
+        ],
+        "prior_only": ["browser/policy.mjs", "media/atpp-policy-Explore.webp"],
+        "probe_replay": "BLOCKED",
+        "new_regressions": []
+      },
+      {
+        "id": "A03",
+        "design_line": 408,
+        "replayed": [
+          "test_atpp_rules.py#L48-L59",
+          "test_atpp_rules.py#L80-L92",
+          "test_atpp_rules.py#L96-L105",
+          "test_atpp_rules.py#L109-L117",
+          "test_atpp_rules.py#L187-L188",
+          "test_contract.py#L50-L73"
+        ],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "A04",
+        "design_line": 409,
+        "replayed": ["test_atpp_rules.py#L48-L59", "test_atpp_rules.py#L73-L74", "test_contract.py#L395-L414"],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "A05",
+        "design_line": 410,
+        "replayed": [
+          "test_atpp_rules.py#L80-L92",
+          "test_atpp_rules.py#L151-L152",
+          "test_contract.py#L75-L81",
+          "test_plane.py#L306-L315"
+        ],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "A06",
+        "design_line": 411,
+        "replayed": [
+          "test_atpp_rules.py#L96-L105",
+          "test_atpp_rules.py#L245-L268",
+          "test_atpp_changes.py#L192-L219",
+          "test_plane.py#L276-L290"
+        ],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "A07",
+        "design_line": 412,
+        "replayed": ["test_atpp_changes.py#L134-L173", "test_plane.py#L138-L163"],
+        "prior_only": [
+          "browser/regrade.mjs",
+          "browser/views.mjs",
+          "media/web-after.webp",
+          "media/refresh-03.webp",
+          "pilot.json",
+          "browser/conflict.mjs",
+          "media/conflict.webp"
+        ],
+        "probe_replay": "BLOCKED",
+        "new_regressions": []
+      },
+      {
+        "id": "A08",
+        "design_line": 413,
+        "replayed": [
+          "test_atpp_legacy.py#L104-L131",
+          "test_atpp_changes.py#L176-L189",
+          "test_atpp_policy.py#L168-L191"
+        ],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": ["api-band-event-actor"]
+      },
+      {
+        "id": "A09",
+        "design_line": 414,
+        "replayed": [
+          "test_atpp_policy.py#L226-L244",
+          "test_atpp_changes.py#L415-L436",
+          "test_atpp_changes.py#L440-L452",
+          "test_atpp_changes.py#L395-L411",
+          "test_atpp_changes.py#L263-L277",
+          "test_atpp_changes.py#L134-L173",
+          "test_acceptance_delta.py#L41-L96"
+        ],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "A10",
+        "design_line": 415,
+        "replayed": ["test_atpp_changes.py#L134-L173", "test_atpp_reads.py#L395-L430"],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "A11",
+        "design_line": 416,
+        "replayed": [
+          "test_acceptance_delta.py#L41-L96",
+          "test_atpp_policy.py#L124-L148",
+          "test_atpp_rules.py#L109-L117"
+        ],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "A12",
+        "design_line": 417,
+        "replayed": [
+          "test_acceptance_delta.py#L99-L146",
+          "test_atpp_reads.py#L169-L227",
+          "test_atpp_reads.py#L165-L166"
+        ],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "A13",
+        "design_line": 418,
+        "replayed": ["test_atpp_reads.py#L247-L278", "test_acceptance_delta.py#L365-L425"],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": ["web-mixed-rules-version-breaks-board"]
+      },
+      {
+        "id": "A14",
+        "design_line": 419,
+        "replayed": [
+          "test_acceptance_delta.py#L99-L146",
+          "test_atpp_reads.py#L169-L227",
+          "test_atpp_reads.py#L165-L166"
+        ],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "A15",
+        "design_line": 420,
+        "replayed": [
+          "test_atpp_reads.py#L301-L349",
+          "test_atpp_reads.py#L281-L298",
+          "test_acceptance_delta.py#L99-L146",
+          "test_acceptance_delta.py#L240-L295",
+          "test_atpp_legacy.py#L172-L189",
+          "test_atpp_web_snapshot.py#L168-L194"
+        ],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "A16",
+        "design_line": 421,
+        "replayed": ["test_acceptance_delta.py#L240-L295"],
+        "prior_only": [
+          "browser/drag.mjs",
+          "browser/sheet.mjs",
+          "browser/quickcreate.mjs",
+          "browser/full.mjs",
+          "media/drag-editor.webp",
+          "media/quick-done.webp"
+        ],
+        "probe_replay": "BLOCKED",
+        "new_regressions": []
+      },
+      {
+        "id": "A17",
+        "design_line": 422,
+        "replayed": [
+          "test_atpp_writers.py#L40-L58",
+          "test_atpp_writers.py#L61-L89",
+          "test_atpp_intake.py#L52-L56",
+          "test_atpp_intake.py#L60-L70",
+          "test_atpp_intake.py#L92-L100",
+          "test_acceptance_delta.py#L365-L425",
+          "test_atpp_policy.py#L212-L222"
+        ],
+        "prior_only": ["browser/copy3.mjs", "media/copy-result.webp"],
+        "probe_replay": "BLOCKED",
+        "new_regressions": ["api-hard-delete-project-cascade"]
+      },
+      {
+        "id": "A18",
+        "design_line": 423,
+        "replayed": ["test_atpp_web_snapshot.py#L168-L194"],
+        "prior_only": [
+          "browser/views.mjs",
+          "browser/mixed.mjs",
+          "browser/zh.mjs",
+          "media/saved-view.webp",
+          "media/mixed.webp",
+          "media/zh-detail.webp",
+          "media/r1-mixed.webp",
+          "media/mixed-detail.webp",
+          "media/second-project.webp"
+        ],
+        "probe_replay": "BLOCKED",
+        "new_regressions": ["relations-missing-projection"]
+      },
+      {
+        "id": "A19",
+        "design_line": 424,
+        "replayed": ["test_atpp_changes.py#L280-L316", "test_contract.py#L604-L616", "test_plane.py#L189-L236"],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": ["api-band-event-actor"]
+      },
+      {
+        "id": "A20",
+        "design_line": 425,
+        "replayed": ["test_plane.py#L189-L236"],
+        "prior_only": [
+          "pilot.json",
+          "browser/regrade.mjs",
+          "browser/standard.mjs",
+          "browser/after.mjs",
+          "media/standard.webp",
+          "media/restored.webp"
+        ],
+        "probe_replay": "BLOCKED",
+        "new_regressions": []
+      },
+      {
+        "id": "B01",
+        "design_line": 431,
+        "replayed": [
+          "test_contract.py#L85-L94",
+          "test_contract.py#L450-L466",
+          "test_contract.py#L691-L750",
+          "test_acceptance_delta.py#L240-L295"
+        ],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "B02",
+        "design_line": 432,
+        "replayed": ["routes.py", "test_contract.py#L480-L508", "test_contract.py#L680-L687"],
+        "prior_only": ["pilot.json"],
+        "probe_replay": "BLOCKED",
+        "new_regressions": []
+      },
+      {
+        "id": "B03",
+        "design_line": 433,
+        "replayed": [
+          "test_acceptance_delta.py#L149-L186",
+          "test_contract.py#L197-L208",
+          "test_atpp_reads.py#L128-L139"
+        ],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": ["relations-missing-projection", "web-mixed-rules-version-breaks-board"]
+      },
+      {
+        "id": "B04",
+        "design_line": 434,
+        "replayed": ["test_plane.py#L138-L163"],
+        "prior_only": [
+          "pilot.json",
+          "browser/keyless.mjs",
+          "browser/views.mjs",
+          "media/keyless.webp",
+          "media/refresh-03.webp"
+        ],
+        "probe_replay": "BLOCKED",
+        "new_regressions": []
+      },
+      {
+        "id": "B05",
+        "design_line": 435,
+        "replayed": ["test_plane.py#L166-L186", "test_contract.py#L366-L382", "test_contract.py#L210-L223"],
+        "prior_only": ["pilot.json", "browser/regrade.mjs"],
+        "probe_replay": "BLOCKED",
+        "new_regressions": []
+      },
+      {
+        "id": "B06",
+        "design_line": 436,
+        "replayed": ["test_atpp_reads.py#L109-L125", "test_contract.py#L111-L131", "test_contract.py#L179-L195"],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "B07",
+        "design_line": 437,
+        "replayed": [
+          "test_plane.py#L276-L290",
+          "test_plane.py#L138-L163",
+          "test_atpp_changes.py#L192-L219",
+          "test_contract.py#L432-L448"
+        ],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "B08",
+        "design_line": 438,
+        "replayed": ["test_plane.py#L306-L315", "test_contract.py#L395-L414", "test_atpp_rules.py#L205-L223"],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "B09",
+        "design_line": 439,
+        "replayed": [
+          "test_acceptance_delta.py#L189-L237",
+          "test_acceptance_delta.py#L428-L454",
+          "test_contract.py#L450-L466"
+        ],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "B10",
+        "design_line": 440,
+        "replayed": [
+          "test_atpp_changes.py#L235-L260",
+          "test_atpp_policy.py#L194-L209",
+          "test_acceptance_delta.py#L240-L295"
+        ],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "B11",
+        "design_line": 441,
+        "replayed": [
+          "test_atpp_changes.py#L395-L411",
+          "test_atpp_changes.py#L440-L452",
+          "test_atpp_legacy.py#L76-L101",
+          "test_atpp_legacy.py#L194-L222",
+          "test_atpp_reads.py#L281-L298",
+          "test_contract.py#L468-L478"
+        ],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "B12",
+        "design_line": 442,
+        "replayed": ["test_contract.py#L664-L677", "test_contract.py#L680-L687", "test_plane.py#L252-L272"],
+        "prior_only": ["lag.py", "pilot.json"],
+        "probe_replay": "BLOCKED",
+        "new_regressions": []
+      },
+      {
+        "id": "B13",
+        "design_line": 443,
+        "replayed": [
+          "test_acceptance_delta.py#L298-L338",
+          "test_atpp_reads.py#L169-L227",
+          "test_atpp_reads.py#L165-L166",
+          "test_contract.py#L225-L256",
+          "test_contract.py#L287-L304"
+        ],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "B14",
+        "design_line": 444,
+        "replayed": [
+          "test_atpp_reads.py#L370-L392",
+          "test_acceptance_delta.py#L342-L362",
+          "test_contract.py#L258-L274"
+        ],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "B15",
+        "design_line": 445,
+        "replayed": [
+          "test_atpp_changes.py#L395-L411",
+          "test_atpp_changes.py#L355-L374",
+          "test_plane.py#L252-L272",
+          "test_acceptance_delta.py#L457-L480",
+          "test_contract.py#L537-L553",
+          "test_contract.py#L618-L628",
+          "test_contract.py#L630-L652"
+        ],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "B16",
+        "design_line": 446,
+        "replayed": ["test_contract.py#L579-L602", "test_plane.py#L107-L135"],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "B17",
+        "design_line": 447,
+        "replayed": [
+          "test_contract.py#L276-L285",
+          "test_acceptance_delta.py#L189-L237",
+          "test_acceptance_delta.py#L428-L454",
+          "test_acceptance_delta.py#L41-L96"
+        ],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "B18",
+        "design_line": 448,
+        "replayed": [
+          "test_contract.py#L133-L177",
+          "test_contract.py#L179-L195",
+          "test_contract.py#L691-L750",
+          "test_plane.py#L239-L249"
+        ],
+        "prior_only": ["pilot.json", "run.json"],
+        "probe_replay": "BLOCKED",
+        "new_regressions": ["web-mixed-rules-version-breaks-board"]
+      },
+      {
+        "id": "C01",
+        "design_line": 454,
+        "replayed": ["test_plane.py#L107-L135"],
+        "prior_only": ["pilot.json", "media/atpp-policy-Explore.webp", "media/atpp-policy-Build.webp"],
+        "probe_replay": "BLOCKED",
+        "new_regressions": []
+      },
+      {
+        "id": "C02",
+        "design_line": 455,
+        "replayed": ["test_plane.py#L107-L135", "test_contract.py#L450-L466", "test_contract.py#L318-L336"],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "C03",
+        "design_line": 456,
+        "replayed": ["test_plane.py#L189-L236", "test_contract.py#L96-L109"],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "C04",
+        "design_line": 457,
+        "replayed": ["test_plane.py#L107-L135", "test_plane.py#L306-L315"],
+        "prior_only": ["pilot.json"],
+        "probe_replay": "BLOCKED",
+        "new_regressions": []
+      },
+      {
+        "id": "C05",
+        "design_line": 458,
+        "replayed": ["test_plane.py#L107-L135", "test_contract.py#L579-L602", "test_atpp_changes.py#L235-L260"],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "C06",
+        "design_line": 459,
+        "replayed": ["test_plane.py#L293-L303", "test_plane.py#L107-L135", "test_contract.py#L416-L430"],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "C07",
+        "design_line": 460,
+        "replayed": [
+          "test_acceptance_delta.py#L483-L534",
+          "test_acceptance_delta.py#L189-L237",
+          "test_contract.py#L338-L362",
+          "test_atpp_reads.py#L352-L366"
+        ],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      },
+      {
+        "id": "C08",
+        "design_line": 461,
+        "replayed": ["test_plane.py#L329-L369", "test_plane.py#L189-L236"],
+        "prior_only": [],
+        "probe_replay": "PASS",
+        "new_regressions": []
+      }
+    ],
+    "links": "new_regressions uses the frozen development tags in scope.direct_deltas, not full scenario coverage. The primary obligations are the lines in each finding (contract_lines in docs/studio-plane-atpp.md on scope.inputs.design). In particular retained keys and note reservations also concern B11 and B15; mixed rules are an additional §3 check, not a substitute for B18 compatibility tests."
+  }
+}

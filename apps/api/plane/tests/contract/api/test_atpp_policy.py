@@ -148,6 +148,23 @@ def test_phase_is_dynamic_not_a_regrade(api_key_client, project):
     assert AssessmentEvent.objects.get().after["scope"] == "OutOfPhase"
 
 
+@pytest.mark.parametrize("ambient_request", [True, False])
+def test_standard_band_event_uses_api_key_actor(
+    api_key_client, project, create_user, create_bot_user, mock_celery, settings, ambient_request
+):
+    if not ambient_request:
+        # The API-key actor must not depend on an ambient request or the last editor.
+        settings.MIDDLEWARE = [name for name in settings.MIDDLEWARE if name != "crum.CurrentRequestUserMiddleware"]
+    item = Issue.objects.create(project=project, name="Retained grade", priority="high")
+    Issue.objects.filter(pk=item.pk).update(updated_by=create_bot_user)
+    IssueAssessment.objects.create(issue=item, inputs={}, kind="bug", status="rated", code="ATPP-04")
+    response = api_key_client.patch(root(project) + f"issues/{item.pk}/", {"priority": "low"}, format="json")
+    assert response.status_code == 200, response.content
+    event = BandEvent.objects.get(issue=item)
+    assert (event.before, event.after, event.actor_id) == ("high", "low", create_user.pk)
+    assert IssueAssessment.objects.get(issue=item).review_required
+
+
 def test_legacy_guards_and_bulk_rollback(api_key_client, project):
     stale = Issue.objects.create(project=project, name="Legacy", priority="high")
     item = Issue.objects.get(pk=stale.pk)

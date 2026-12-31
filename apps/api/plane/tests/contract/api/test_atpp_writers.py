@@ -8,14 +8,17 @@ import pytest
 from django.utils import timezone
 from rest_framework.exceptions import APIException
 
-from plane.atpp.core import PRIMARY
-from plane.bgtasks.deletion_task import soft_delete_related_objects
+from plane.atpp.core import PRIMARY, trusted_write
+from plane.bgtasks.deletion_task import hard_delete, soft_delete_related_objects
 from plane.db.models import (
+    AssessmentEvent,
+    BandEvent,
     DraftIssue,
     Issue,
     IssueAssessment,
     IssueComment,
     IssueSequence,
+    PolicyEvent,
     Project,
     ProjectMember,
     State,
@@ -124,6 +127,53 @@ def test_project_cleanup_is_not_an_ordinary_transition(native, create_user):
     assert not State.objects.filter(project=native).exists()
     with pytest.raises(APIException):
         Issue.objects.create(project=native, name="Stale producer")
+
+
+@pytest.mark.parametrize("reason", ["key", "assessment", "policy", "note"])
+@pytest.mark.parametrize("retire_workspace", [False, True])
+def test_purge_preserves_retired_project_evidence(native, create_user, settings, reason, retire_workspace):
+    workspace = native.workspace
+    ordinary = Project.objects.create(workspace=workspace, name="Disposable", identifier="TMP")
+    ordinary.delete()
+    if reason == "policy":
+        receipt = PolicyEvent.objects.create(project=native, revision=1, before={}, after={}, decision_ref="owner:1")
+    else:
+        key = {"external_source": "feed", "external_id": "retired"} if reason == "key" else {}
+        issue = Issue.objects.create(project=native, name="Retained", **key)
+        if reason == "key":
+            receipt = issue
+        elif reason == "assessment":
+            receipt = IssueAssessment.objects.create(issue=issue, inputs={}, kind="bug", status="rated", code="ATPP-04")
+            AssessmentEvent.objects.create(issue=issue, revision=1, after={}, previous_priority="none", policy={})
+            BandEvent.objects.create(issue=issue, revision=1, before="high", after="low")
+        else:
+            with trusted_write():
+                receipt = IssueComment.objects.create(
+                    project=native,
+                    issue=issue,
+                    actor=create_user,
+                    comment_html="<p>Receipt</p>",
+                    external_source="feed",
+                    external_id="atpp-note:v1:reserved",
+                    atpp_binding={"if_state_revision": 1},
+                )
+
+    native.delete()
+    soft_delete_related_objects("db", "project", native.id)
+    if retire_workspace:
+        workspace.delete()
+    # Make both parents and their already soft-deleted children eligible in one sweep.
+    settings.HARD_DELETE_AFTER_DAYS = 0
+    hard_delete()
+    assert not Project.all_objects.filter(pk=ordinary.pk).exists()
+    assert Project.all_objects.filter(pk=native.pk, deleted_at__isnull=False).exists()
+    receipt.refresh_from_db()
+    if reason == "assessment":
+        assert AssessmentEvent.objects.filter(issue=issue).exists() and BandEvent.objects.filter(issue=issue).exists()
+    elif reason == "key":
+        assert receipt.deleted_at and (receipt.external_source, receipt.external_id) == ("feed", "retired")
+    elif reason == "note":
+        assert receipt.deleted_at and receipt.atpp_binding == {"if_state_revision": 1}
 
 
 def test_flagged_triage_is_not_regular(native, api_key_client):

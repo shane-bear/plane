@@ -197,6 +197,7 @@ def web_rows(issues, fields):
         "project__policy_revision",
         "project__priority_mode",
         "project__development_phase",
+        "project__rules_version",
         *grade_columns.values(),
     )
     rows = []
@@ -208,7 +209,9 @@ def web_rows(issues, fields):
             grade = None
             if values["assessment__kind"] is not None:
                 grade = SimpleNamespace(**{name: values[column] for name, column in grade_columns.items()})
-            policy = SimpleNamespace(development_phase=values["project__development_phase"])
+            policy = SimpleNamespace(
+                development_phase=values["project__development_phase"], rules_version=values["project__rules_version"]
+            )
             row["atpp"] = assessment_data(grade, policy, detail=False)
         rows.append(row)
     return rows

@@ -38,6 +38,7 @@ export const ATPP_QUEUES = [
   "pending",
   "unclassified",
   "review_required",
+  "unsupported",
 ] as const;
 export type TAtppQueue = (typeof ATPP_QUEUES)[number];
 export const supportsAtpp = (contract?: TAtppContract) =>
@@ -54,6 +55,7 @@ export const canAtpp = (policy: TAtppPolicy, action: TAtppAction | "policy") =>
 
 export function atppQueue(grade: TAtppAssessment | null): TAtppQueue {
   if (!grade) return "unclassified";
+  if (grade.rules_version !== "ATPP-1.1") return "unsupported";
   if (grade.status !== "rated") return grade.status;
   if (grade.scope === "OutOfPhase") return "deferred";
   if (grade.scope === "Task" && !(grade.direct_requirement || grade.has_decision || grade.decision_ref))
