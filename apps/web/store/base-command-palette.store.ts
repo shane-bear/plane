@@ -11,8 +11,6 @@ import type { TCreateModalStoreTypes, TCreatePageModal } from "@plane/constants"
 import { DEFAULT_CREATE_PAGE_MODAL_DATA, EPageAccess } from "@plane/constants";
 import type { TProfileSettingsTabs } from "@plane/types";
 import { EIssuesStoreType } from "@plane/types";
-// lib
-import { store } from "@/lib/store-context";
 
 export interface IBaseCommandPaletteStore {
   // computed
@@ -68,7 +66,7 @@ export class BaseCommandPaletteStore implements IBaseCommandPaletteStore {
   allStickiesModal: boolean = false;
   projectListOpenMap: Record<string, boolean> = {};
 
-  constructor() {
+  constructor(private readonly shortcutsOpen: () => boolean) {
     makeObservable(this, {
       // observable
       isCreateProjectModalOpen: observable.ref,
@@ -115,7 +113,7 @@ export class BaseCommandPaletteStore implements IBaseCommandPaletteStore {
       this.isCreateProjectModalOpen ||
       this.isCreateModuleModalOpen ||
       this.isCreateViewModalOpen ||
-      store.powerK.isShortcutsListModalOpen ||
+      this.shortcutsOpen() ||
       this.isBulkDeleteIssueModalOpen ||
       this.isDeleteIssueModalOpen ||
       this.createPageModal.isOpen ||

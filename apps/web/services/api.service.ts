@@ -7,7 +7,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { AxiosInstance, AxiosRequestConfig } from "axios";
 import { create } from "axios";
-import { normalizeAPIRequestURL } from "@plane/services";
+import { ATPP_READ, checkAtppProjection, normalizeAPIRequestURL } from "@plane/services";
 
 export abstract class APIService {
   protected baseURL: string;
@@ -38,7 +38,11 @@ export abstract class APIService {
     });
 
     this.axiosInstance.interceptors.response.use(
-      (response) => response,
+      (response) => {
+        if (response.config.headers.get("Plane-Read") === ATPP_READ)
+          checkAtppProjection(response.data, response.headers["plane-read"]);
+        return response;
+      },
       (error) => {
         if (error.response && error.response.status === 401) {
           const currentPath = window.location.pathname;

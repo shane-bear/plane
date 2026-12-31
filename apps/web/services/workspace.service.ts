@@ -5,6 +5,7 @@
  */
 
 import { API_BASE_URL } from "@plane/constants";
+import { ATPP_READ } from "@plane/services";
 import type {
   IWorkspace,
   IWorkspaceMemberMe,
@@ -284,6 +285,7 @@ export class WorkspaceService extends APIService {
       path,
       {
         params,
+        headers: { "Plane-Read": ATPP_READ },
       },
       config
     )

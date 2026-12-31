@@ -8,6 +8,7 @@ import { observer } from "mobx-react";
 // i18n
 import { useTranslation } from "@plane/i18n";
 // components
+import { AtppViews } from "@/components/atpp/board";
 import { PageHead } from "@/components/core/page-title";
 import { ProjectLayoutRoot } from "@/components/issues/issue-layouts/roots/project-layout-root";
 // hooks
@@ -15,7 +16,7 @@ import { useProject } from "@/hooks/store/use-project";
 import type { Route } from "./+types/page";
 
 function ProjectIssuesPage({ params }: Route.ComponentProps) {
-  const { projectId } = params;
+  const { workspaceSlug, projectId } = params;
   // i18n
   const { t } = useTranslation();
   // store
@@ -29,7 +30,13 @@ function ProjectIssuesPage({ params }: Route.ComponentProps) {
     <>
       <PageHead title={pageTitle} />
       <div className="h-full w-full">
-        <ProjectLayoutRoot />
+        {project?.priority_mode === "atpp" ? (
+          <AtppViews workspaceSlug={workspaceSlug} projectId={projectId}>
+            <ProjectLayoutRoot />
+          </AtppViews>
+        ) : (
+          <ProjectLayoutRoot />
+        )}
       </div>
     </>
   );
