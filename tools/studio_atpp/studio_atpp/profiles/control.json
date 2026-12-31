@@ -1,0 +1,17 @@
+{
+  "profile_schema": 1,
+  "client_contract": 1,
+  "instance_ref": "studio-test",
+  "workspace": "sandbox",
+  "project_id": "10000000-0000-4000-8000-000000000003",
+  "identifier": "CTRL",
+  "external_source": "control-tracker",
+  "phase_source": "control-policy",
+  "states": {
+    "initial": { "name": "Backlog", "group": "backlog" },
+    "done": { "name": "Done", "group": "completed" }
+  },
+  "task_subtypes": [],
+  "actions": ["read", "stable"],
+  "ideas": false
+}

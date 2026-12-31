@@ -1,0 +1,18 @@
+{
+  "profile_schema": 1,
+  "client_contract": 1,
+  "instance_ref": "studio-test",
+  "workspace": "sandbox",
+  "project_id": "10000000-0000-4000-8000-000000000001",
+  "identifier": "RIDE",
+  "external_source": "ride-tracker",
+  "phase_source": "project-policy",
+  "states": {
+    "initial": { "name": "Backlog", "group": "backlog" },
+    "in_progress": { "name": "In Progress", "group": "started" },
+    "verify": { "name": "Verify", "group": "started" },
+    "done": { "name": "Done", "group": "completed" }
+  },
+  "task_subtypes": ["feature", "art", "research", "human"],
+  "ideas": true
+}
