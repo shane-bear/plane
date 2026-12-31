@@ -59,7 +59,13 @@ def main(argv: list[str] | None = None) -> int:
         args = parse(sys.argv[1:] if argv is None else argv)
         operation = args.pop("operation")
         legacy = args.pop("format", "agent-v1") == "legacy"
-        require(not legacy or operation in READS, "invalid_arguments")
+        if legacy:
+            require(
+                operation in READS and not {"history", "activities", "discussions"} & args.keys(), "invalid_arguments"
+            )
+            require(operation == "show" or "comments" not in args, "invalid_arguments")
+            if operation == "show":
+                args["comments"] = True
         require(os.environ.get("STUDIO_ATPP_CONFIG"), "binding_required")
         config = Path(os.environ["STUDIO_ATPP_CONFIG"])
         names = args.pop("binding", [])

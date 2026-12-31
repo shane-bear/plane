@@ -31,7 +31,7 @@ from plane.db.models import (
     Workspace,
     WorkspaceMember,
 )
-from studio_atpp import Binding, portfolio, run
+from studio_atpp import Binding, legacy_result, portfolio, run
 from studio_atpp.wire import request
 
 pytestmark = [pytest.mark.contract, pytest.mark.django_db(transaction=True)]
@@ -234,6 +234,19 @@ def test_four_populations_and_rollback(games):
         assert read(reef, "show", ref="REEF-1", history=True)["item"] == other
     observed = read(ride, "show", ref="RIDE-1", history=True)["item"]
     assert observed["assessment"]["status"] == "review_required" and observed["assessment"]["code"] is None
+
+
+def test_flat_reader_across_native_and_standard_modes(games):
+    ride, _, control = games
+    first = write(ride, "add", NEW)["item"]
+    write(ride, "comment", {"text": "Check A & B", "access": "INTERNAL"}, first["identifier"])
+    old = legacy_result(read(ride, "show", ref=first["identifier"], comments=True))
+    assert old["item"] == "RIDE-1" and old["state"] == "Backlog" and old["group"] == "backlog"
+    assert old["title"] == NEW["name"] and old["kind"] == "bug" and old["atpp"] == "04"
+    assert old["comments"][0]["text"] == "Check A & B"
+    Issue.objects.create(project_id=control.profile["project_id"], name="[ATPP-02][bug] On hold", priority="high")
+    ordinary = legacy_result(read(control, "list"))
+    assert ordinary[0]["item"] == "CTRL-1" and ordinary[0]["atpp"] is None
 
 
 def test_lost_responses_do_not_repeat_effects(games):

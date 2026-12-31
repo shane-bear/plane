@@ -188,7 +188,8 @@ class Peer:
                 "previous_priority": item["priority"],
             },
         )
-        item["priority"] = {None: "none", "ATPP-11": "none", "ATPP-06": "medium"}.get(a["code"], "high")
+        bands = ("urgent", "high", "high", "high", "medium", "medium", "medium", "low", "low", "low", "none")
+        item["priority"] = bands[int(a["code"][-2:]) - 1] if a["code"] else "none"
 
     def page(self, kind, rows, params):
         size = int(params.get("per_page", "100"))

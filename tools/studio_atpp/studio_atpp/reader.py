@@ -4,6 +4,7 @@
 
 """One discovery context per invocation. No ambient project, identity or cursor cache."""
 
+import html
 import re
 import unicodedata
 from collections.abc import Callable
@@ -14,8 +15,15 @@ from .grade import FACTS, FILTERS, PHASES, RULES, SUMMARY, estimate, inputs, pro
 from .pages import ITEM, TERMINAL, csv, parse_filters, scan, timestamp
 from .wire import Transport, Wire
 
-TITLE = re.compile(r"^\s*\[ATPP-(0[1-9]|1[01])\]", re.I)
+TITLE = re.compile(r"^\s*\[ATPP-(0[1-9]|1[01]|pending)\](?:\[([a-z][a-z0-9_-]*)\])?", re.I)
 BANDS = ("urgent", "high", "medium", "low", "none")
+
+
+def plain_text(value: str | None) -> str:
+    """Text for the flat reader. Never interpret markup as instructions."""
+    require(value is None or isinstance(value, str), "projection_incomplete")
+    lines = re.sub(r"</p>|<br\s*/?>", "\n", value or "", flags=re.I)
+    return html.unescape(re.sub(r"<[^>]*>", "", lines)).strip()
 
 
 def normalized(value: str) -> str:
@@ -135,6 +143,7 @@ class Reader:
             rules_version=contract.get("rules_version"),
             supported=sorted(self.available),
             states=self.mapping,
+            state_catalog=[[s["name"], s["group"]] for s in catalog],
             phase=self.phase,
             policy_revision=self.policy,
         )
@@ -251,40 +260,51 @@ class Reader:
     def present(self, item: Data) -> Data:
         result = {k: v for k, v in item.items() if k != "atpp"}
         result["identifier"] = self.ref(item)
+        result["state_name"] = self.states.get(item.get("state"), {}).get("name")
         title = TITLE.match(item["name"])
-        hint = "ATPP-" + title[1] if title else None
+        pending = bool(title and title[1].lower() == "pending")
+        hint = ("pending" if pending else "ATPP-" + title[1]) if title else None
         if "atpp" in item:
             a = item["atpp"]
             result["assessment"] = {**(a or {}), "source": "native", "status": a["status"] if a else "unclassified"}
-            if a and hint and hint != a["code"]:
+            if a and hint and hint != ("pending" if a["status"] == "pending" else a["code"]):
                 self.warnings.add("legacy_title_conflict")
             if not a and hint:
                 result["legacy_hint"] = hint
             if not self.phase_match or (a and a["rules_version"] != RULES):
                 result["assessment"]["scope_authoritative"] = False
-        elif self.legacy and hint:
-            result["assessment"] = {"source": "legacy_title", "code": hint}
+        elif self.legacy and title:
+            result["assessment"] = {"source": "legacy_title", "kind": title[2], "code": None if pending else hint}
+            if pending:
+                result["assessment"]["status"] = "pending"
         else:
             result["assessment"] = {"source": "standard" if self.mode == "standard" else "unknown"}
         return result
 
-    def show(self, ref: str, *, visible: bool = False, behind: Callable[[Data], bool] | None = None) -> Data:
+    def show(
+        self,
+        ref: str,
+        *,
+        visible: bool = False,
+        behind: Callable[[Data], bool] | None = None,
+        include_description: bool = False,
+    ) -> Data:
         if uuid(ref):
             path = self.collection + ref + "/"
         else:
             self.number(ref)
             require(not visible)
             path = self.workspace + "work-items/" + ref + "/"
-        row = self.item(
-            self.wire.get(
-                path,
-                {"population": "visible"} if visible else None,
-                behind=behind,
-                allow_legacy=self.legacy and not self.policy,
-            ),
-            detail=True,
+        response = self.wire.get(
+            path,
+            {"population": "visible"} if visible else None,
+            behind=behind,
+            allow_legacy=self.legacy and not self.policy,
         )
+        row = self.item(response, detail=True)
         require(ref in (row["id"], self.ref(row)), "target_mismatch")
+        if include_description:
+            row["description"] = plain_text(response.get("description_html"))
         return row
 
     def lookup(self, external_id: str, *, behind: Callable[[Data], bool] | None = None) -> Data:

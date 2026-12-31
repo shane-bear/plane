@@ -12,7 +12,7 @@ from typing import Any
 from .actions import Action
 from .config import VERSION, Binding, Data, Problem, require, resolve
 from .intent import MUTATIONS
-from .reader import Reader
+from .reader import Reader, plain_text
 from .wire import Transport, request
 
 __version__ = VERSION
@@ -69,14 +69,19 @@ def _read(reader: Reader, operation: str, ref: str | None, options: Data) -> Dat
     else:
         require(operation in ("show", "lookup") and options.keys() <= {"comments", "activities", "history", "visible"})
         visible = operation == "lookup" or options.get("visible", False)
-        row = reader.lookup(ref) if operation == "lookup" else reader.show(ref, visible=visible)
+        if operation == "lookup":
+            row = reader.lookup(ref)
+        else:
+            # Keep presentation-only content out of mutation plans and history guards.
+            row = reader.show(ref, visible=visible, include_description=True)
+            result["description"] = row.pop("description")
         result["item"] = reader.present(row)
         for name in ("comments", "activities", "history"):
             if options.get(name):
                 require(reader.policy and not reader.legacy, "unsupported_contract")
                 stream = reader.stream(row, name, visible=visible)
                 result[name] = {"complete": True, "snapshot": False, "rows": stream}
-        if len(result) > 1:
+        if any(name in result for name in ("comments", "activities", "history")):
             reader.guard()
         return result
     result.update(
@@ -194,13 +199,39 @@ def legacy_result(result: Data) -> Data | list[Data]:
         grade = row["assessment"]
         code = grade.get("code")
         value = code.removeprefix("ATPP-") if code else "pending" if grade.get("status") == "pending" else None
-        return {**{k: v for k, v in row.items() if k != "assessment"}, "atpp": value}
+        return {
+            "item": row["identifier"],
+            "title": row["name"],
+            "state": row.get("state_name") or row.get("state"),
+            "group": row.get("state_group"),
+            "atpp": value,
+            "kind": grade.get("subtype") or grade.get("kind"),
+            "external_source": row.get("external_source"),
+            "external_id": row.get("external_id"),
+        }
 
-    if result["ok"]:
-        if "items" in result:
-            return [flat(row) for row in result["items"]]
-        if "item" in result:
-            return flat(result["item"])
+    if not result["ok"]:
+        # An incomplete search or discussion must never look like an empty set.
+        return result
+    if result["operation"] == "doctor" and "state_catalog" in result:
+        return {
+            "project": result["target"]["identifier"],
+            "uuid": result["target"]["project_id"],
+            "states": {k: v for k, v in result["states"].items() if v},
+            "unmapped": sorted(k for k, v in result["states"].items() if not v),
+            "available": result["state_catalog"],
+        }
+    if "items" in result:
+        return [flat(row) for row in result["items"]]
+    if "item" in result:
+        item = flat(result["item"])
+        if result["operation"] == "show" and "comments" in result:
+            item["description"] = result["description"]
+            item["comments"] = [
+                {"id": c["id"], "created_at": c["created_at"], "text": plain_text(c["comment_html"])}
+                for c in result["comments"]["rows"]
+            ]
+        return item
     return result
 
 

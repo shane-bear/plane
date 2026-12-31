@@ -130,6 +130,70 @@ class Reads(Case):
         row["atpp"] = None
         self.assertEqual(self.call("show", ref="CTRL-17")["code"], "projection_incomplete")
 
+    def test_flat_readers_keep_names_and_consume_only_complete_discussions(self):
+        row = self.peer.seed(name="[ATPP-02][bug] Boarding stops", source=self.peer.source, external_id="0")
+        row["description_html"] = "<p>First &amp; second</p><p>Third</p>"
+        self.peer.comments[row["id"]].append(
+            {
+                "id": uid(3000),
+                "issue": row["id"],
+                "actor": ACTOR,
+                "created_at": STAMP,
+                "comment_html": "<p>One<br>Two</p>",
+                "access": "EXTERNAL",
+                "external_source": None,
+                "external_id": None,
+            }
+        )
+        expected = {
+            "item": "RIDE-17",
+            "title": row["name"],
+            "state": "Backlog",
+            "group": "backlog",
+            "atpp": "04",
+            "kind": "bug",
+            "external_source": self.peer.source,
+            "external_id": "0",
+        }
+        self.assertEqual(legacy_result(self.call("list")), [expected])
+        self.assertEqual(legacy_result(self.call("lookup", ref="0")), expected)
+        self.assertEqual(legacy_result(self.call("search", ref="Boarding")), [expected])
+        self.assertEqual(
+            legacy_result(self.call("show", ref="RIDE-17", comments=True)),
+            {
+                **expected,
+                "description": "First & second\nThird",
+                "comments": [{"id": uid(3000), "created_at": STAMP, "text": "One\nTwo"}],
+            },
+        )
+        report = legacy_result(self.call("doctor"))
+        self.assertEqual(report["project"], "RIDE")
+        self.assertEqual(report["uuid"], row["project"])
+        self.assertIn(["Backlog", "backlog"], report["available"])
+        self.peer.comments[row["id"]][0]["issue"] = uid(42)
+        incomplete = legacy_result(self.call("show", ref="RIDE-17", comments=True))
+        self.assertFalse(incomplete["ok"])
+        self.assertNotIn("comments", incomplete)
+        self.assertFalse(self.peer.mutations)
+
+    def test_flat_task_subtypes_and_explicit_historical_pending(self):
+        row = self.peer.seed(
+            name="[ATPP-pending][idea] Boarding",
+            facts={"kind": "task", "subtype": "art", "task_anchor": "08", "rationale": "Props"},
+        )
+        current = self.call("show", ref="RIDE-17")
+        self.assertTrue(current["ok"], current)
+        self.assertEqual(current["item"]["priority"], "low")
+        self.assertIn("legacy_title_conflict", current["warnings"])
+        self.assertEqual(legacy_result(current)["kind"], "art")
+        self.assertEqual(legacy_result(current)["atpp"], "08")
+        row["atpp"] = None
+        self.assertIsNone(legacy_result(self.call("show", ref="RIDE-17"))["atpp"])
+        del row["atpp"]
+        self.peer.detail.pop("atpp_contract")
+        historical = legacy_result(self.call("show", ref="RIDE-17", legacy=True))
+        self.assertEqual((historical["kind"], historical["atpp"]), ("idea", "pending"))
+
     def test_native_projection_required_everywhere(self):
         row = self.peer.seed(source=self.peer.source, external_id="0")
         self.assertEqual(self.call("lookup", ref=0)["item"]["id"], uid(17))
@@ -674,6 +738,10 @@ class Command(Case):
                     self.assertEqual(code, 0, response)
                     if fmt == "legacy":
                         self.assertEqual(response["atpp"], "04")
+                        self.assertEqual(response["item"], "RIDE-17")
+                        self.assertEqual(response["state"], "Backlog")
+                        self.assertEqual(response["comments"], [])
+                        self.assertEqual(response["description"], "")
                     else:
                         self.assertTrue(response["ok"])
                         self.assertEqual(response["item"]["assessment"]["code"], "ATPP-04")
