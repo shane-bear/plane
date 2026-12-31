@@ -75,7 +75,9 @@ def alive(issue):
 
 
 @pytest.mark.contract
-@pytest.mark.django_db
+# Let the on-commit cascade run; a rollback-only test transaction would
+# suppress exactly the cleanup this test is meant to exercise.
+@pytest.mark.django_db(transaction=True)
 class TestIssueDeleteSubIssueScope:
     def test_member_delete_keeps_other_peoples_sub_issues(self, workspace, project, state):
         attacker = make_user(workspace, project, role=15)

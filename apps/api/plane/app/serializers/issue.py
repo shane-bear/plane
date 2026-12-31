@@ -7,12 +7,14 @@ from django.utils import timezone
 from django.core.validators import URLValidator
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
+from django.db.models import QuerySet
 
 # Third Party imports
 from rest_framework import serializers
 from plane.utils.content_validator import validate_reaction_value
 
 # Module imports
+from plane.atpp.legacy import OrdinaryInput, OrdinaryIssue, web_fields
 from .base import BaseSerializer, DynamicBaseSerializer
 from .asset import validate_uploaded_file
 from .user import UserLiteSerializer
@@ -81,7 +83,7 @@ class IssueProjectLiteSerializer(BaseSerializer):
 
 ##TODO: Find a better way to write this serializer
 ## Find a better approach to save manytomany?
-class IssueCreateSerializer(BaseSerializer):
+class IssueCreateSerializer(OrdinaryIssue, BaseSerializer):
     # ids
     state_id = serializers.PrimaryKeyRelatedField(
         source="state", queryset=State.all_state_objects.all(), required=False, allow_null=True
@@ -719,7 +721,7 @@ class IssueVoteSerializer(BaseSerializer):
         read_only_fields = fields
 
 
-class IssueCommentSerializer(BaseSerializer):
+class IssueCommentSerializer(OrdinaryInput, BaseSerializer):
     actor_detail = UserLiteSerializer(read_only=True, source="actor")
     issue_detail = IssueFlatSerializer(read_only=True, source="issue")
     project_detail = ProjectLiteSerializer(read_only=True, source="project")
@@ -729,7 +731,7 @@ class IssueCommentSerializer(BaseSerializer):
 
     class Meta:
         model = IssueComment
-        fields = "__all__"
+        exclude = ["atpp_binding"]
         read_only_fields = [
             "workspace",
             "project",
@@ -792,7 +794,43 @@ class IssueIntakeSerializer(DynamicBaseSerializer):
         read_only_fields = fields
 
 
+class WebIssueListSerializer(serializers.ListSerializer):
+    def to_representation(self, data):
+        fields = self.child._output_fields
+        if fields is not None and not fields.intersection({"atpp", "policy_revision"}):
+            return super().to_representation(data)
+        if isinstance(data, QuerySet):
+            return super().to_representation(data.select_related("project", "assessment"))
+        if isinstance(data, (list, tuple)):
+            # A caller may have materialized the list before serialization.
+            # Bind any missing snapshots in one query, never one per issue.
+            missing = {
+                issue.pk
+                for issue in data
+                if isinstance(issue, Issue)
+                and not issue._state.adding
+                and not {"project", "assessment"} <= issue._state.fields_cache.keys()
+            }
+            if missing:
+                snapshots = Issue.objects.select_related("project", "assessment").in_bulk(missing)
+                if missing != snapshots.keys():
+                    raise serializers.ValidationError({"code": "projection_incomplete"})
+                self.child.snapshots = snapshots
+        return super().to_representation(data)
+
+
 class IssueSerializer(DynamicBaseSerializer):
+    snapshots = None
+
+    def to_representation(self, instance):
+        if not isinstance(instance, Issue):
+            return super().to_representation(instance)
+        snapshot = self.snapshots.get(instance.pk) if self.snapshots else None
+        metadata = web_fields(instance, self._output_fields, snapshot=snapshot)
+        result = super().to_representation(instance)
+        result.update(metadata)
+        return result
+
     # ids
     cycle_id = serializers.PrimaryKeyRelatedField(read_only=True)
     module_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
@@ -808,6 +846,7 @@ class IssueSerializer(DynamicBaseSerializer):
 
     class Meta:
         model = Issue
+        list_serializer_class = WebIssueListSerializer
         fields = [
             "id",
             "name",
@@ -851,7 +890,8 @@ class IssueListDetailSerializer(serializers.Serializer):
         # Extract expand parameter and store it as instance variable
         self.expand = kwargs.pop("expand", []) or []
         # Extract fields parameter and store it as instance variable
-        self.fields = kwargs.pop("fields", []) or []
+        fields = kwargs.pop("fields", None)
+        self.output_fields = set(fields) | set(self.expand) if fields is not None else None
         super().__init__(*args, **kwargs)
 
     def get_module_ids(self, obj):
@@ -946,6 +986,9 @@ class IssueListDetailSerializer(serializers.Serializer):
                     )
                 data["issue_related"] = related
 
+        data.update(web_fields(instance, self.output_fields))
+        if self.output_fields is not None:
+            return {key: value for key, value in data.items() if key in self.output_fields}
         return data
 
 

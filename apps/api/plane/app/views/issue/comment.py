@@ -17,6 +17,8 @@ from rest_framework import status
 
 # Module imports
 from .. import BaseViewSet
+from plane.atpp.core import NOTE_PREFIX, fail
+from plane.atpp.legacy import reject_reserved
 from plane.app.serializers import IssueCommentSerializer, CommentReactionSerializer
 from plane.app.permissions import allow_permission, issue_hidden_from_guest, ROLE
 from plane.db.models import IssueComment, ProjectMember, CommentReaction, Project, Issue
@@ -28,6 +30,15 @@ from .relation import issue_in_project
 # Only the content and visibility are client-writable; actor, parent and the
 # other relations are set by the server.
 COMMENT_WRITABLE_FIELDS = ("comment_html", "comment_json", "access")
+
+
+def comment_input(data):
+    # Do not silently turn a guarded note into an ordinary comment by
+    # discarding its conditions or operation key.
+    reject_reserved(data)
+    if str(data.get("external_id", "")).strip().startswith(NOTE_PREFIX):
+        fail("reserved_note", 409)
+    return {key: data[key] for key in COMMENT_WRITABLE_FIELDS if key in data}
 
 
 class IssueCommentViewSet(BaseViewSet):
@@ -116,7 +127,7 @@ class IssueCommentViewSet(BaseViewSet):
                 {"error": "You are not allowed to comment on the issue"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        data = {key: request.data[key] for key in COMMENT_WRITABLE_FIELDS if key in request.data}
+        data = comment_input(request.data)
         serializer = IssueCommentSerializer(data=data)
         if serializer.is_valid():
             serializer.save(project_id=project_id, issue_id=issue_id, actor=request.user)
@@ -154,7 +165,7 @@ class IssueCommentViewSet(BaseViewSet):
         issue_comment = IssueComment.objects.get(
             workspace__slug=slug, project_id=project_id, issue_id=issue_id, issue__project_id=project_id, pk=pk
         )
-        data = {key: request.data[key] for key in COMMENT_WRITABLE_FIELDS if key in request.data}
+        data = comment_input(request.data)
         requested_data = json.dumps(data, cls=DjangoJSONEncoder)
         current_instance = json.dumps(IssueCommentSerializer(issue_comment).data, cls=DjangoJSONEncoder)
         serializer = IssueCommentSerializer(issue_comment, data=data, partial=True)

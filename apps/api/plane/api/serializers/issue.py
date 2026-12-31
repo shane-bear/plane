@@ -32,6 +32,7 @@ from plane.utils.content_validator import (
     validate_binary_data,
 )
 
+from plane.atpp.legacy import OrdinaryInput, OrdinaryIssue
 from .base import BaseSerializer
 from .cycle import CycleLiteSerializer, CycleSerializer
 from .module import ModuleLiteSerializer, ModuleSerializer
@@ -43,7 +44,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 
 
-class IssueSerializer(BaseSerializer):
+class IssueSerializer(OrdinaryIssue, BaseSerializer):
     """
     Comprehensive work item serializer with full relationship management.
 
@@ -725,7 +726,7 @@ class IssueAttachmentSerializer(BaseSerializer):
         ]
 
 
-class IssueCommentCreateSerializer(BaseSerializer):
+class IssueCommentCreateSerializer(OrdinaryInput, BaseSerializer):
     """
     Serializer for creating work item comments.
 
@@ -790,7 +791,7 @@ class IssueCommentSerializer(BaseSerializer):
             "created_at",
             "updated_at",
         ]
-        exclude = ["comment_stripped", "comment_json"]
+        exclude = ["comment_stripped", "comment_json", "atpp_binding"]
 
 
 class IssueActivitySerializer(BaseSerializer):

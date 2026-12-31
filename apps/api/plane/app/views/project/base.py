@@ -4,6 +4,7 @@
 
 # Python imports
 import json
+from types import SimpleNamespace
 
 
 # Django imports
@@ -22,6 +23,7 @@ from plane.app.serializers import (
     ProjectListSerializer,
     ProjectSerializer,
 )
+from plane.atpp.core import project_contract
 from plane.app.serializers.favorite import get_favorite_entities
 from plane.app.views.base import BaseAPIView, BaseViewSet
 from plane.bgtasks.recent_visited_task import recent_visited_task
@@ -46,6 +48,7 @@ from plane.utils.order_queryset import PROJECT_ORDER_BY_ALLOWLIST, sanitize_orde
 
 
 class ProjectViewSet(BaseViewSet):
+    atpp_endpoint = True
     serializer_class = ProjectListSerializer
     model = Project
     webhook_event = "project"
@@ -177,6 +180,12 @@ class ProjectViewSet(BaseViewSet):
             "id",
             "name",
             "identifier",
+            "priority_mode",
+            "development_phase",
+            "phase_ref",
+            "policy_revision",
+            "rules_version",
+            "atpp_ideas",
             "sort_order",
             "logo_props",
             "member_role",
@@ -221,6 +230,11 @@ class ProjectViewSet(BaseViewSet):
                 )
                 | Q(network=2)
             )
+        for row in projects:
+            # Mixed-project views must check each item's own rules and revision.
+            row.update(project_contract(SimpleNamespace(**row)))
+            for key in ("development_phase", "phase_ref", "policy_revision", "rules_version", "atpp_ideas"):
+                del row[key]
         return Response(projects, status=status.HTTP_200_OK)
 
     @allow_permission(allowed_roles=[ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST], level="WORKSPACE")

@@ -16,10 +16,11 @@ from plane.db.models import Project, ProjectIdentifier, WorkspaceMember, State, 
 from plane.utils.content_validator import (
     validate_html_content,
 )
+from plane.atpp.legacy import OrdinaryInput
 from .base import BaseSerializer
 
 
-class ProjectCreateSerializer(BaseSerializer):
+class ProjectCreateSerializer(OrdinaryInput, BaseSerializer):
     """
     Serializer for creating projects with workspace validation.
 

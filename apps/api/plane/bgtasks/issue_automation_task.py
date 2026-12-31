@@ -32,7 +32,8 @@ def archive_and_close_old_issues():
 def archive_old_issues():
     try:
         # Get all the projects whose archive_in is greater than 0
-        projects = Project.objects.filter(archive_in__gt=0)
+        # A timer cannot supply reviewed lifecycle guards on ATPP projects.
+        projects = Project.objects.filter(archive_in__gt=0, priority_mode="standard")
 
         for project in projects:
             project_id = project.id
@@ -93,7 +94,7 @@ def archive_old_issues():
 def close_old_issues():
     try:
         # Get all the projects whose close_in is greater than 0
-        projects = Project.objects.filter(close_in__gt=0).select_related("default_state")
+        projects = Project.objects.filter(close_in__gt=0, priority_mode="standard").select_related("default_state")
 
         for project in projects:
             project_id = project.id
@@ -120,10 +121,13 @@ def close_old_issues():
 
             # Check if Issues
             if issues:
-                if project.default_state is None:
-                    close_state = State.objects.filter(group="cancelled").first()
+                states = State.objects.filter(project=project, is_triage=False)
+                if project.default_state_id is None:
+                    close_state = states.filter(group="cancelled").first()
                 else:
-                    close_state = project.default_state
+                    close_state = states.filter(pk=project.default_state_id).first()
+                if close_state is None:
+                    continue
 
                 issues_to_update = []
                 for issue in issues:

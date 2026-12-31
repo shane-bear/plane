@@ -20,7 +20,6 @@ from rest_framework.response import Response
 from plane.app.permissions import ProjectEntityPermission
 from plane.app.serializers import (
     IssueFlatSerializer,
-    IssueSerializer,
     IssueDetailSerializer,
 )
 from plane.bgtasks.issue_activities_task import issue_activity
@@ -41,7 +40,7 @@ from plane.utils.issue_filters import issue_filters
 from plane.utils.order_queryset import order_issue_queryset
 from plane.utils.paginator import GroupedOffsetPaginator, SubGroupedOffsetPaginator
 from plane.app.permissions import allow_permission, ROLE, visible_relation_prefetches
-from plane.utils.error_codes import ERROR_CODES
+from plane.atpp.lifecycle import archive_items
 from plane.utils.host import base_host
 
 # Module imports
@@ -256,51 +255,30 @@ class IssueArchiveViewSet(BaseViewSet):
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
     def archive(self, request, slug, project_id, pk=None):
-        issue = Issue.issue_objects.get(workspace__slug=slug, project_id=project_id, pk=pk)
-        if issue.state.group not in ["completed", "cancelled"]:
-            return Response(
-                {"error": "Can only archive completed or cancelled state group issue"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        issue_activity.delay(
-            type="issue.activity.updated",
-            requested_data=json.dumps({"archived_at": str(timezone.now().date()), "automation": False}),
-            actor_id=str(request.user.id),
-            issue_id=str(issue.id),
-            project_id=str(project_id),
-            current_instance=json.dumps(IssueSerializer(issue).data, cls=DjangoJSONEncoder),
-            epoch=int(timezone.now().timestamp()),
-            notification=True,
-            origin=base_host(request=request, is_app=True),
-        )
-        issue.archived_at = timezone.now().date()
-        issue.save()
-
-        return Response({"archived_at": str(issue.archived_at)}, status=status.HTTP_200_OK)
+        changes = archive_items(request, slug, project_id, [pk], archive=True)
+        publish_archive(request, project_id, changes)
+        return Response({"archived_at": str(changes[0][0].archived_at)}, status=status.HTTP_200_OK)
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
     def unarchive(self, request, slug, project_id, pk=None):
-        issue = Issue.objects.get(
-            workspace__slug=slug,
-            project_id=project_id,
-            archived_at__isnull=False,
-            pk=pk,
-        )
+        changes = archive_items(request, slug, project_id, [pk], archive=False)
+        publish_archive(request, project_id, changes)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def publish_archive(request, project_id, changes):
+    for issue, previous in changes:
         issue_activity.delay(
             type="issue.activity.updated",
-            requested_data=json.dumps({"archived_at": None}),
+            requested_data=json.dumps({"archived_at": issue.archived_at, "automation": False}, cls=DjangoJSONEncoder),
             actor_id=str(request.user.id),
             issue_id=str(issue.id),
             project_id=str(project_id),
-            current_instance=json.dumps(IssueSerializer(issue).data, cls=DjangoJSONEncoder),
+            current_instance=json.dumps({"archived_at": previous}, cls=DjangoJSONEncoder),
             epoch=int(timezone.now().timestamp()),
             notification=True,
             origin=base_host(request=request, is_app=True),
         )
-        issue.archived_at = None
-        issue.save()
-
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class BulkArchiveIssuesEndpoint(BaseAPIView):
@@ -313,32 +291,6 @@ class BulkArchiveIssuesEndpoint(BaseAPIView):
         if not len(issue_ids):
             return Response({"error": "Issue IDs are required"}, status=status.HTTP_400_BAD_REQUEST)
 
-        issues = Issue.objects.filter(workspace__slug=slug, project_id=project_id, pk__in=issue_ids).select_related(
-            "state"
-        )
-        bulk_archive_issues = []
-        for issue in issues:
-            if issue.state.group not in ["completed", "cancelled"]:
-                return Response(
-                    {
-                        "error_code": ERROR_CODES["INVALID_ARCHIVE_STATE_GROUP"],
-                        "error_message": "INVALID_ARCHIVE_STATE_GROUP",
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            issue_activity.delay(
-                type="issue.activity.updated",
-                requested_data=json.dumps({"archived_at": str(timezone.now().date()), "automation": False}),
-                actor_id=str(request.user.id),
-                issue_id=str(issue.id),
-                project_id=str(project_id),
-                current_instance=json.dumps(IssueSerializer(issue).data, cls=DjangoJSONEncoder),
-                epoch=int(timezone.now().timestamp()),
-                notification=True,
-                origin=base_host(request=request, is_app=True),
-            )
-            issue.archived_at = timezone.now().date()
-            bulk_archive_issues.append(issue)
-        Issue.objects.bulk_update(bulk_archive_issues, ["archived_at"])
-
-        return Response({"archived_at": str(timezone.now().date())}, status=status.HTTP_200_OK)
+        changes = archive_items(request, slug, project_id, issue_ids, archive=True, bulk=True)
+        publish_archive(request, project_id, changes)
+        return Response({"archived_at": str(changes[0][0].archived_at)}, status=status.HTTP_200_OK)

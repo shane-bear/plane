@@ -27,6 +27,7 @@ from plane.db.models import (
     IssueAssignee,
     IssueLabel,
 )
+from plane.atpp.legacy import version_meta
 from plane.utils.exception_logger import log_exception
 
 
@@ -34,7 +35,7 @@ from plane.utils.exception_logger import log_exception
 def issue_task(updated_issue, issue_id, user_id):
     try:
         current_issue = json.loads(updated_issue) if updated_issue else {}
-        issue = Issue.objects.get(id=issue_id)
+        issue = Issue.objects.select_related("project", "assessment").get(id=issue_id)
 
         updated_current_issue = {}
         for key, value in current_issue.items():
@@ -150,7 +151,7 @@ def create_issue_version(issue: Issue, related_data: Dict) -> Optional[IssueVers
             last_saved_at=timezone.now(),
             activity_id=related_data["activities"].get(issue.id),
             properties=getattr(issue, "properties", {}),
-            meta=getattr(issue, "meta", {}),
+            meta=version_meta(issue),
             issue_id=issue.id,
             parent=issue.parent_id,
             state=issue.state_id,
@@ -193,7 +194,8 @@ def sync_issue_version(batch_size=5000, offset=0, countdown=300):
 
             # Get issues batch with optimized queries
             issues_batch = list(
-                base_query.order_by("created_at").select_related("workspace", "project").all()[offset:end_offset]
+                base_query.order_by("created_at", "id")
+                .select_related("workspace", "project", "assessment")[offset:end_offset]
             )
 
             if not issues_batch:

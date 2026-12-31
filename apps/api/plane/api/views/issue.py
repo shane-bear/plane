@@ -11,7 +11,7 @@ from datetime import datetime
 # Django imports
 from django.core.serializers.json import DjangoJSONEncoder
 from django.http import HttpResponseRedirect
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import (
     Case,
     CharField,
@@ -34,6 +34,7 @@ from django.conf import settings
 from rest_framework import status
 from rest_framework.exceptions import ParseError, ValidationError
 from rest_framework.permissions import SAFE_METHODS
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 # drf-spectacular imports
@@ -66,6 +67,12 @@ from plane.api.serializers import (
     RelatedIssueSerializer,
 )
 from plane.api.work_item_cursor import StableWorkItemPageSerializer, stable_page, stable_requested
+from plane.atpp.access import authorize, scoped
+from plane.atpp.core import NOTE_PREFIX, PRIMARY, fail, lock_project, lock_sequence, normalized, owners, pair
+from plane.atpp.legacy import reject_reserved
+from plane.atpp.projection import activity_data, comment_data
+from plane.atpp.read_selection import parse
+from plane.atpp.reads import can_read_internal, detail, items, stream, visible_issues
 from plane.app.permissions import (
     ProjectAdminPermission,
     ProjectEntityPermission,
@@ -232,6 +239,135 @@ def with_saved_comment_html(data, comment):
     return data
 
 
+def _contract_read(request: Request) -> bool:
+    if request.headers.get("Plane-Read") == PRIMARY:
+        return True
+    # A legacy list must never look like it applied a contract-only selection.
+    params = request.query_params
+    if any(key.startswith("atpp_") or key in ("population", "lifecycle") for key in params) or any(
+        field.lstrip("-") == "atpp_code" for field in params.getlist("order_by")
+    ):
+        fail("unsupported_contract")
+    return False
+
+
+def _issue_owners(project: Project, source: str, key: str, exclude: uuid.UUID | None = None) -> list[Issue]:
+    try:
+        matches = owners(project, source, key, exclude=exclude)
+    except Issue.MultipleObjectsReturned:
+        fail("key_conflict", 409)
+    if len(matches) > 1:
+        fail("key_conflict", 409)
+    return matches
+
+
+def _legacy_lookup(request: Request, project: Project) -> Issue:
+    params = request.query_params
+    if set(params) - {"external_id", "external_source", "fields", "expand"} or any(
+        len(params.getlist(key)) != 1 for key in ("external_id", "external_source")
+    ):
+        raise ValidationError({"external_id": "Provide one exact key without list filters or pagination."})
+    source, key = pair(params.get("external_source"), params["external_id"], required=True)
+    matches = _issue_owners(project, source, key)
+    if not matches:
+        raise Issue.DoesNotExist()
+    rows = visible_issues(request, project, "visible").alias(
+        producer=normalized("external_source"), identity=normalized("external_id")
+    )
+    return rows.get(pk=matches[0].pk, producer=source, identity=key)
+
+
+def _issue_conflict(request: Request, project: Project, owner: Issue) -> Response:
+    if not visible_issues(request, project, "visible").filter(pk=owner.pk).exists():
+        fail("key_conflict", 409)
+    return Response(
+        {"error": "Issue with the same external id and external source already exists", "id": str(owner.pk)},
+        status=status.HTTP_409_CONFLICT,
+    )
+
+
+def _new_claim(data: dict, instance: Issue | IssueComment | None) -> tuple[str, str] | None:
+    """Only a complete, changed pair claims a key. Preserve partial metadata and historic echoes."""
+    if "external_source" not in data and "external_id" not in data:
+        return None
+    previous = pair(instance.external_source, instance.external_id) if instance else (None, None)
+    source, key = pair(data.get("external_source", previous[0]), data.get("external_id", previous[1]))
+    if not source or not key or (source, key) == previous:
+        return None
+    return source, key
+
+
+def _write_issue(
+    view: BaseAPIView, request: Request, slug: str, project_id: uuid.UUID, pk: uuid.UUID | None = None
+) -> Response:
+    """Serialize ordinary creates, UUID edits and both branches of the unmounted upsert."""
+    if not isinstance(request.data, dict):
+        fail("invalid_input")
+    reject_reserved(request.data)
+    with transaction.atomic(using="default"):
+        project = lock_project(project_id, slug)
+        view.check_permissions(request)
+        if pk is None:
+            lock_sequence(project.pk)
+        regular = Issue.issue_objects.select_for_update(of=("self",)).filter(
+            project=project, workspace_id=project.workspace_id
+        )
+        issue = None
+        if request.method == "PUT":
+            source, key = pair(request.data.get("external_source"), request.data.get("external_id"), required=True)
+            matches = _issue_owners(project, source, key)
+            if matches:
+                issue = regular.filter(pk=matches[0].pk).first()
+                if issue is None:
+                    return _issue_conflict(request, project, matches[0])
+        elif pk is not None:
+            issue = regular.get(pk=pk)
+
+        serializer = IssueSerializer(
+            issue,
+            data=request.data,
+            partial=issue is not None,
+            context={
+                "project_id": project_id,
+                "workspace_id": project.workspace_id,
+                "default_assignee_id": project.default_assignee_id,
+            },
+        )
+        serializer.is_valid(raise_exception=True)
+        if request.method != "PUT" and (claim := _new_claim(serializer.validated_data, issue)):
+            matches = _issue_owners(project, *claim, exclude=pk)
+            if matches:
+                return _issue_conflict(request, project, matches[0])
+
+        previous = json.dumps(IssueSerializer(issue).data, cls=DjangoJSONEncoder) if issue else None
+        saved = serializer.save()
+        accepted = issue_update_data(serializer) if issue else request.data
+        result = serializer.data
+
+    origin = base_host(request=request, is_app=True)
+    issue_activity.delay(
+        type="issue.activity.updated" if issue else "issue.activity.created",
+        requested_data=json.dumps(accepted, cls=DjangoJSONEncoder),
+        actor_id=str(request.user.id),
+        issue_id=str(saved.pk),
+        project_id=str(project_id),
+        current_instance=previous,
+        epoch=int(timezone.now().timestamp()),
+        notification=True,
+        origin=origin,
+    )
+    model_activity.delay(
+        model_name="issue",
+        model_id=str(saved.pk),
+        requested_data=accepted,
+        current_instance=previous,
+        actor_id=request.user.id,
+        slug=slug,
+        origin=origin,
+    )
+    return Response(result, status=status.HTTP_200_OK if issue else status.HTTP_201_CREATED)
+
+
 class WorkspaceIssueAPIEndpoint(BaseAPIView):
     """
     This viewset provides `retrieveByIssueId` on workspace level
@@ -243,6 +379,7 @@ class WorkspaceIssueAPIEndpoint(BaseAPIView):
     permission_classes = [ProjectEntityPermission]
     serializer_class = IssueSerializer
     use_read_replica = True
+    atpp_endpoint = True
 
     @property
     def project_identifier(self):
@@ -292,6 +429,10 @@ class WorkspaceIssueAPIEndpoint(BaseAPIView):
         Retrieve a specific work item using workspace slug, project identifier, and issue identifier.
         This endpoint provides workspace-level access to work items.
         """
+        if _contract_read(request):
+            project = Project.objects.get(workspace__slug=slug, identifier=project_identifier, archived_at__isnull=True)
+            authorize(request, project, "read")
+            return detail(request, project, number=issue_identifier)
         if issue_identifier and project_identifier:
             # The `<project_identifier>-<issue_identifier>` route also matches UUIDs;
             # sequence_id is an integer, so anything else can't be a work item here.
@@ -397,6 +538,7 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
     permission_classes = [ProjectEntityPermission]
     serializer_class = IssueSerializer
     use_read_replica = True
+    atpp_endpoint = True
 
     def get_queryset(self):
         return (
@@ -491,6 +633,9 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
         Supports filtering, ordering, and field selection through query parameters.
         """
 
+        if _contract_read(request):
+            return items(request, scoped(request, slug, project_id))
+
         stable = stable_requested(request.GET)
         if stable:
             try:
@@ -512,25 +657,10 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        external_id = request.GET.get("external_id")
-        external_source = request.GET.get("external_source")
-        if external_source is not None and not external_source.strip():
+        if "external_source" in request.GET and not request.GET["external_source"].strip():
             raise ValidationError({"external_source": "This parameter cannot be blank."})
-        if external_id is not None:
-            if not external_id.strip() or not external_source:
-                raise ValidationError({"external_id": "Provide a non-empty external_id and external_source together."})
-            if any(
-                key in request.GET for key in ("state", "state_group", "assignee", "label", "priority", "updated_after")
-            ):
-                raise ValidationError({"external_id": "Exact lookup cannot be combined with list filters."})
-            issue = Issue.objects.get(
-                external_id=external_id,
-                external_source=external_source,
-                workspace__slug=slug,
-                project_id=project_id,
-            )
-            if guest_cannot_view_issue(request.user.id, issue, slug):
-                raise Issue.DoesNotExist()
+        if "external_id" in request.GET:
+            issue = _legacy_lookup(request, scoped(request, slug, project_id))
             return Response(
                 IssueSerializer(issue, fields=self.fields, expand=self.expand, context={"request": self.request}).data,
                 status=status.HTTP_200_OK,
@@ -670,69 +800,7 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
         Create a new work item in the specified project with the provided details.
         Supports external ID tracking for integration purposes.
         """
-        project = Project.objects.get(pk=project_id)
-
-        serializer = IssueSerializer(
-            data=request.data,
-            context={
-                "project_id": project_id,
-                "workspace_id": project.workspace_id,
-                "default_assignee_id": project.default_assignee_id,
-            },
-        )
-
-        if serializer.is_valid():
-            if (
-                request.data.get("external_id")
-                and request.data.get("external_source")
-                and Issue.objects.filter(
-                    project_id=project_id,
-                    workspace__slug=slug,
-                    external_source=request.data.get("external_source"),
-                    external_id=request.data.get("external_id"),
-                ).exists()
-            ):
-                issue = Issue.objects.filter(
-                    workspace__slug=slug,
-                    project_id=project_id,
-                    external_id=request.data.get("external_id"),
-                    external_source=request.data.get("external_source"),
-                ).first()
-                return Response(
-                    {
-                        "error": "Issue with the same external id and external source already exists",
-                        "id": str(issue.id),
-                    },
-                    status=status.HTTP_409_CONFLICT,
-                )
-
-            serializer.save()
-
-            # Track the issue
-            issue_activity.delay(
-                type="issue.activity.created",
-                requested_data=json.dumps(self.request.data, cls=DjangoJSONEncoder),
-                actor_id=str(request.user.id),
-                issue_id=str(serializer.data.get("id", None)),
-                project_id=str(project_id),
-                current_instance=None,
-                epoch=int(timezone.now().timestamp()),
-                notification=True,
-                origin=base_host(request=request, is_app=True),
-            )
-
-            # Send the model activity
-            model_activity.delay(
-                model_name="issue",
-                model_id=str(serializer.data["id"]),
-                requested_data=request.data,
-                current_instance=None,
-                actor_id=request.user.id,
-                slug=slug,
-                origin=base_host(request=request, is_app=True),
-            )
-            return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return _write_issue(self, request, slug, project_id)
 
 
 class IssueDetailAPIEndpoint(BaseAPIView):
@@ -743,6 +811,7 @@ class IssueDetailAPIEndpoint(BaseAPIView):
     permission_classes = [ProjectEntityPermission]
     serializer_class = IssueSerializer
     use_read_replica = True
+    atpp_endpoint = True
 
     def get_queryset(self):
         return (
@@ -791,6 +860,8 @@ class IssueDetailAPIEndpoint(BaseAPIView):
         Retrieve details of a specific work item.
         Supports filtering, ordering, and field selection through query parameters.
         """
+        if _contract_read(request):
+            return detail(request, scoped(request, slug, project_id), pk)
 
         issue = Issue.issue_objects.annotate(
             sub_issues_count=Issue.issue_objects.filter(parent=OuterRef("id"))
@@ -835,134 +906,7 @@ class IssueDetailAPIEndpoint(BaseAPIView):
         Update an existing work item identified by external ID and source, or create a new one if it doesn't exist.
         Requires external_id and external_source parameters for identification.
         """
-        # Get the entities required for putting the issue, external_id and
-        # external_source are must to identify the issue here
-        project = Project.objects.get(pk=project_id)
-        external_id = request.data.get("external_id")
-        external_source = request.data.get("external_source")
-
-        # If the external_id and source are present, we need to find the exact
-        # issue that needs to be updated with the provided external_id and
-        # external_source
-        if external_id and external_source:
-            try:
-                issue = Issue.issue_objects.get(
-                    project_id=project_id,
-                    workspace__slug=slug,
-                    external_id=external_id,
-                    external_source=external_source,
-                )
-
-                # Get the current instance of the issue in order to track
-                # changes and dispatch the issue activity
-                current_instance = json.dumps(IssueSerializer(issue).data, cls=DjangoJSONEncoder)
-
-                # Pass the requested data to the serializer for validation
-                serializer = IssueSerializer(
-                    issue,
-                    data=request.data,
-                    context={
-                        "project_id": project_id,
-                        "workspace_id": project.workspace_id,
-                    },
-                    partial=True,
-                )
-                if serializer.is_valid():
-                    # If the serializer is valid, save the issue and dispatch
-                    # the update issue activity worker event.
-                    serializer.save()
-                    accepted_data = issue_update_data(serializer)
-                    issue_activity.delay(
-                        type="issue.activity.updated",
-                        requested_data=json.dumps(accepted_data, cls=DjangoJSONEncoder),
-                        actor_id=str(request.user.id),
-                        issue_id=str(issue.id),
-                        project_id=str(project_id),
-                        current_instance=current_instance,
-                        epoch=int(timezone.now().timestamp()),
-                        notification=True,
-                        origin=base_host(request=request, is_app=True),
-                    )
-                    # Send the model activity for webhook dispatch
-                    model_activity.delay(
-                        model_name="issue",
-                        model_id=str(issue.id),
-                        requested_data=accepted_data,
-                        current_instance=current_instance,
-                        actor_id=request.user.id,
-                        slug=slug,
-                        origin=base_host(request=request, is_app=True),
-                    )
-                    return Response(serializer.data, status=status.HTTP_200_OK)
-                return Response(
-                    # If the serializer is not valid, respond with 400 bad
-                    # request
-                    serializer.errors,
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            except Issue.DoesNotExist:
-                # A triage, draft or archived item holding this external ID is not updated here and is not
-                # duplicated either: answer as the create endpoint does
-                existing_issue = Issue.objects.filter(
-                    project_id=project_id,
-                    workspace__slug=slug,
-                    external_id=external_id,
-                    external_source=external_source,
-                ).first()
-                if existing_issue:
-                    return Response(
-                        {
-                            "error": "Issue with the same external id and external source already exists",
-                            "id": str(existing_issue.id),
-                        },
-                        status=status.HTTP_409_CONFLICT,
-                    )
-                # If the issue does not exist, a new record needs to be created
-                # for the requested data.
-                # Serialize the data with the context of the project and
-                # workspace
-                serializer = IssueSerializer(
-                    data=request.data,
-                    context={
-                        "project_id": project_id,
-                        "workspace_id": project.workspace_id,
-                        "default_assignee_id": project.default_assignee_id,
-                    },
-                )
-
-                # If the serializer is valid, save the issue and dispatch the
-                # issue activity worker event as created
-                if serializer.is_valid():
-                    serializer.save()
-
-                    issue_activity.delay(
-                        type="issue.activity.created",
-                        requested_data=json.dumps(self.request.data, cls=DjangoJSONEncoder),
-                        actor_id=str(request.user.id),
-                        issue_id=str(serializer.data.get("id", None)),
-                        project_id=str(project_id),
-                        current_instance=None,
-                        epoch=int(timezone.now().timestamp()),
-                        notification=True,
-                        origin=base_host(request=request, is_app=True),
-                    )
-                    # Send the model activity for webhook dispatch
-                    model_activity.delay(
-                        model_name="issue",
-                        model_id=str(serializer.data["id"]),
-                        requested_data=request.data,
-                        current_instance=None,
-                        actor_id=request.user.id,
-                        slug=slug,
-                        origin=base_host(request=request, is_app=True),
-                    )
-                    return Response(serializer.data, status=status.HTTP_201_CREATED)
-                return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-        else:
-            return Response(
-                {"error": "external_id and external_source are required"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        return _write_issue(self, request, slug, project_id)
 
     @work_item_docs(
         operation_id="update_work_item",
@@ -992,54 +936,7 @@ class IssueDetailAPIEndpoint(BaseAPIView):
         Partially update an existing work item with the provided fields.
         Supports external ID validation to prevent conflicts.
         """
-        # Same lookup as the GET: triage, draft and archived items are not edited through this route
-        issue = Issue.issue_objects.get(workspace__slug=slug, project_id=project_id, pk=pk)
-        project = Project.objects.get(pk=project_id)
-        current_instance = json.dumps(IssueSerializer(issue).data, cls=DjangoJSONEncoder)
-        serializer = IssueSerializer(
-            issue,
-            data=request.data,
-            context={"project_id": project_id, "workspace_id": project.workspace_id},
-            partial=True,
-        )
-        if serializer.is_valid():
-            conflict = external_pair_conflict(
-                Issue.objects.filter(project_id=project_id, workspace__slug=slug), issue, serializer.validated_data
-            )
-            if conflict:
-                return Response(
-                    {
-                        "error": "Issue with the same external id and external source already exists",
-                        "id": str(conflict.id),
-                    },
-                    status=status.HTTP_409_CONFLICT,
-                )
-
-            serializer.save()
-            accepted_data = issue_update_data(serializer)
-            issue_activity.delay(
-                type="issue.activity.updated",
-                requested_data=json.dumps(accepted_data, cls=DjangoJSONEncoder),
-                actor_id=str(request.user.id),
-                issue_id=str(pk),
-                project_id=str(project_id),
-                current_instance=current_instance,
-                epoch=int(timezone.now().timestamp()),
-                notification=True,
-                origin=base_host(request=request, is_app=True),
-            )
-            # Send the model activity for webhook dispatch
-            model_activity.delay(
-                model_name="issue",
-                model_id=str(pk),
-                requested_data=accepted_data,
-                current_instance=current_instance,
-                actor_id=request.user.id,
-                slug=slug,
-                origin=base_host(request=request, is_app=True),
-            )
-            return Response(serializer.data, status=status.HTTP_200_OK)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return _write_issue(self, request, slug, project_id, pk)
 
     @work_item_docs(
         operation_id="delete_work_item",
@@ -1060,27 +957,26 @@ class IssueDetailAPIEndpoint(BaseAPIView):
         Permanently delete an existing work item from the project.
         Only admins or the item creator can perform this action.
         """
-        issue = Issue.objects.get(workspace__slug=slug, project_id=project_id, pk=pk)
-        if issue.created_by_id != request.user.id and (
-            not ProjectMember.objects.filter(
-                workspace__slug=slug,
-                member=request.user,
-                role=20,
-                project_id=project_id,
-                is_active=True,
-            ).exists()
-        ):
-            return Response(
-                {"error": "Only admin or creator can delete the work item"},
-                status=status.HTTP_403_FORBIDDEN,
+        with transaction.atomic(using="default"):
+            project = lock_project(project_id, slug)
+            self.check_permissions(request)
+            issue = Issue.objects.select_for_update(of=("self",)).get(
+                project=project, workspace_id=project.workspace_id, pk=pk
             )
-        current_instance = json.dumps(IssueSerializer(issue).data, cls=DjangoJSONEncoder)
-        # A creator who is not a project admin only deletes their own sub-work items with it
-        if not ProjectMember.objects.filter(
-            workspace__slug=slug, member=request.user, role=20, project_id=project_id, is_active=True
-        ).exists():
-            detach_sub_issues_not_created_by(issue.id, request.user.id)
-        issue.delete()
+            admin = ProjectMember.objects.filter(
+                workspace__slug=slug, member=request.user, role=20, project=project, is_active=True
+            ).exists()
+            if not admin and issue.created_by_id != request.user.id:
+                return Response(
+                    {"error": "Only admin or creator can delete the work item"},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            if project.priority_mode == "atpp":
+                fail("state_conflict", 409)
+            current_instance = json.dumps(IssueSerializer(issue).data, cls=DjangoJSONEncoder)
+            if not admin:
+                detach_sub_issues_not_created_by(issue.id, request.user.id)
+            issue.delete()
         issue_activity.delay(
             type="issue.activity.deleted",
             requested_data=json.dumps({"issue_id": str(pk)}),
@@ -1609,6 +1505,154 @@ class IssueLinkDetailAPIEndpoint(BaseAPIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+def _child_detail(
+    request: Request, project: Project, issue_id: uuid.UUID, pk: uuid.UUID, resource: str
+) -> Response:
+    selection = parse(request.query_params, project, resource, detail=True)
+    parents = visible_issues(request, project, selection.values["population"])
+    binding = {"workspace_id": project.workspace_id, "project": project, "issue_id": issue_id, "pk": pk}
+    if resource == "comments":
+        rows = IssueComment.objects.filter(**binding, issue__in=parents)
+        if not can_read_internal(request, project):
+            rows = rows.filter(access="EXTERNAL")
+        data = comment_data(rows.get())
+    else:
+        rows = IssueActivity.objects.filter(**binding, issue__in=parents).exclude(
+            field__in=["comment", "vote", "reaction", "draft"]
+        )
+        if project.priority_mode != "atpp":
+            rows = rows.exclude(field="atpp")
+        data = activity_data(rows.get())
+    if fields := selection.values["fields"]:
+        data = {key: data[key] for key in fields if key in data}
+    return Response(data)
+
+
+def _comment_conflict(
+    request: Request, project: Project, issue: Issue, serializer: IssueCommentCreateSerializer
+) -> Response | None:
+    comment = serializer.instance
+    data = serializer.validated_data
+    key = data.get("external_id", comment.external_id if comment else None)
+    if (key or "").startswith(NOTE_PREFIX) or (
+        comment and (comment.atpp_binding or (comment.external_id or "").strip().startswith(NOTE_PREFIX))
+    ):
+        fail("reserved_note", 409)
+    if not (claim := _new_claim(data, comment)):
+        return None
+
+    rows = IssueComment.all_objects.using("default").filter(issue=issue)
+    if comment:
+        rows = rows.exclude(pk=comment.pk)
+    matches = list(
+        rows.alias(producer=normalized("external_source"), identity=normalized("external_id"))
+        .filter(producer=claim[0], identity=claim[1])
+        .order_by("pk")[:2]
+    )
+    if not matches:
+        return None
+    owner = matches[0]
+    if (
+        len(matches) != 1
+        or owner.deleted_at is not None
+        or owner.project_id != project.pk
+        or owner.workspace_id != project.workspace_id
+        or (owner.access != "EXTERNAL" and not can_read_internal(request, project))
+        or not visible_issues(request, project, "visible").filter(pk=issue.pk).exists()
+    ):
+        fail("key_conflict", 409)
+    return Response(
+        {
+            "error": "Work item comment with the same external id and external source already exists",
+            "id": str(owner.pk),
+        },
+        status=status.HTTP_409_CONFLICT,
+    )
+
+
+def _write_comment(
+    view: BaseAPIView,
+    request: Request,
+    slug: str,
+    project_id: uuid.UUID,
+    issue_id: uuid.UUID,
+    pk: uuid.UUID | None = None,
+) -> Response:
+    with transaction.atomic(using="default"):
+        # Unlike item writes, ordinary comments remain writable in archived Standard projects.
+        project = (
+            Project.objects.using("default")
+            .select_for_update(no_key=True, of=("self",))
+            .get(Q(archived_at__isnull=True) | Q(priority_mode="standard"), workspace__slug=slug, pk=project_id)
+        )
+        view.check_permissions(request)
+        issue = Issue.objects.select_for_update(of=("self",)).get(
+            workspace_id=project.workspace_id, project=project, pk=issue_id
+        )
+        # Preserve the existing project/workspace administrator exception for moderation.
+        admin = pk is not None and is_project_or_workspace_admin(request.user.id, project_id, slug)
+        if not admin and guest_cannot_view_issue(request.user.id, issue, slug):
+            raise Issue.DoesNotExist()
+        comment = None
+        previous = None
+        if pk is not None:
+            comment = IssueComment.objects.select_for_update().get(
+                workspace_id=project.workspace_id, project=project, issue=issue, pk=pk
+            )
+            if project.archived_at and (
+                comment.atpp_binding or (comment.external_id or "").strip().startswith(NOTE_PREFIX)
+            ):
+                raise IssueComment.DoesNotExist()
+            if not admin and comment.created_by_id != request.user.id:
+                action = "delete" if request.method == "DELETE" else "edit"
+                return Response(
+                    {"error": f"You are not allowed to {action} this comment"},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            previous = json.dumps(IssueCommentSerializer(comment).data, cls=DjangoJSONEncoder)
+
+        if request.method == "DELETE":
+            comment.delete()
+            event = "deleted"
+            event_data = {"comment_id": str(pk)}
+        else:
+            serializer = IssueCommentCreateSerializer(comment, data=request.data, partial=comment is not None)
+            serializer.is_valid(raise_exception=True)
+            if conflict := _comment_conflict(request, project, issue, serializer):
+                return conflict
+            if comment:
+                saved = serializer.save()
+                event = "updated"
+            else:
+                saved = serializer.save(project_id=project_id, issue_id=issue_id, actor=request.user)
+                event = "created"
+            saved_data = with_saved_comment_html(request.data, saved)
+            event_data = saved_data if comment else serializer.data
+            result = IssueCommentSerializer(saved).data
+
+    issue_activity.delay(
+        type=f"comment.activity.{event}",
+        requested_data=json.dumps(event_data, cls=DjangoJSONEncoder),
+        actor_id=str(request.user.id),
+        issue_id=str(issue_id),
+        project_id=str(project_id),
+        current_instance=previous,
+        epoch=int(timezone.now().timestamp()),
+    )
+    if event == "deleted":
+        return Response(status=status.HTTP_204_NO_CONTENT)
+    model_activity.delay(
+        model_name="issue_comment",
+        model_id=str(saved.pk),
+        requested_data=saved_data,
+        current_instance=previous,
+        actor_id=request.user.id,
+        slug=slug,
+        origin=base_host(request=request, is_app=True),
+    )
+    return Response(result, status=status.HTTP_200_OK if comment else status.HTTP_201_CREATED)
+
+
 class IssueCommentListCreateAPIEndpoint(BaseAPIView):
     """Issue Comment List and Create Endpoint"""
 
@@ -1617,6 +1661,7 @@ class IssueCommentListCreateAPIEndpoint(BaseAPIView):
     webhook_event = "issue_comment"
     permission_classes = [ProjectLitePermission]
     use_read_replica = True
+    atpp_endpoint = True
 
     def get_queryset(self):
         order_by = sanitize_order_by(self.request.query_params.get("order_by"), {"created_at", "updated_at"})
@@ -1678,6 +1723,8 @@ class IssueCommentListCreateAPIEndpoint(BaseAPIView):
 
         Retrieve all comments for a work item.
         """
+        if _contract_read(request):
+            return stream(request, scoped(request, slug, project_id), issue_id, "comments")
         return self.paginate(
             request=request,
             queryset=(self.get_queryset()),
@@ -1715,67 +1762,7 @@ class IssueCommentListCreateAPIEndpoint(BaseAPIView):
         Add a new comment to a work item with HTML content.
         Supports external ID tracking for integration purposes.
         """
-        issue = Issue.objects.get(workspace__slug=slug, project_id=project_id, pk=issue_id)
-        if guest_cannot_view_issue(request.user.id, issue, slug):
-            raise Issue.DoesNotExist()
-
-        # Validation check if the comment already exists on this work item
-        if (
-            request.data.get("external_id")
-            and request.data.get("external_source")
-            and IssueComment.objects.filter(
-                project_id=project_id,
-                workspace__slug=slug,
-                issue_id=issue_id,
-                external_source=request.data.get("external_source"),
-                external_id=request.data.get("external_id"),
-            ).exists()
-        ):
-            issue_comment = IssueComment.objects.filter(
-                workspace__slug=slug,
-                project_id=project_id,
-                issue_id=issue_id,
-                external_id=request.data.get("external_id"),
-                external_source=request.data.get("external_source"),
-            ).first()
-            return Response(
-                {
-                    "error": "Work item comment with the same external id and external source already exists",
-                    "id": str(issue_comment.id),
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
-
-        serializer = IssueCommentCreateSerializer(data=request.data)
-        if serializer.is_valid():
-            serializer.save(project_id=project_id, issue_id=issue_id, actor=request.user)
-            issue_comment = IssueComment.objects.get(pk=serializer.instance.id)
-            saved_data = with_saved_comment_html(request.data, issue_comment)
-
-            issue_activity.delay(
-                type="comment.activity.created",
-                requested_data=json.dumps(serializer.data, cls=DjangoJSONEncoder),
-                actor_id=str(issue_comment.created_by_id),
-                issue_id=str(self.kwargs.get("issue_id")),
-                project_id=str(self.kwargs.get("project_id")),
-                current_instance=None,
-                epoch=int(timezone.now().timestamp()),
-            )
-
-            # Send the model activity
-            model_activity.delay(
-                model_name="issue_comment",
-                model_id=str(serializer.instance.id),
-                requested_data=saved_data,
-                current_instance=None,
-                actor_id=request.user.id,
-                slug=slug,
-                origin=base_host(request=request, is_app=True),
-            )
-
-            serializer = IssueCommentSerializer(issue_comment)
-            return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return _write_comment(self, request, slug, project_id, issue_id)
 
 
 class IssueCommentDetailAPIEndpoint(BaseAPIView):
@@ -1786,6 +1773,7 @@ class IssueCommentDetailAPIEndpoint(BaseAPIView):
     webhook_event = "issue_comment"
     permission_classes = [ProjectLitePermission]
     use_read_replica = True
+    atpp_endpoint = True
 
     def get_queryset(self):
         slug = self.kwargs.get("slug")
@@ -1842,6 +1830,8 @@ class IssueCommentDetailAPIEndpoint(BaseAPIView):
 
         Retrieve details of a specific comment.
         """
+        if _contract_read(request):
+            return _child_detail(request, scoped(request, slug, project_id), issue_id, pk, "comments")
         issue_comment = self.get_queryset().get(pk=pk)
         serializer = IssueCommentSerializer(
             issue_comment, fields=self.fields, expand=self.expand, context={"request": self.request}
@@ -1877,78 +1867,7 @@ class IssueCommentDetailAPIEndpoint(BaseAPIView):
         Modify the content of an existing comment on a work item.
         Validates external ID uniqueness if provided.
         """
-        issue = Issue.objects.get(workspace__slug=slug, project_id=project_id, pk=issue_id)
-        # admins (including a workspace admin with a project GUEST role) skip the guest visibility gate
-        is_admin = is_project_or_workspace_admin(request.user.id, project_id, slug)
-        if not is_admin and guest_cannot_view_issue(request.user.id, issue, slug):
-            raise Issue.DoesNotExist()
-        issue_comment = IssueComment.objects.get(workspace__slug=slug, project_id=project_id, issue_id=issue_id, pk=pk)
-        if not (
-            (issue_comment.created_by_id == request.user.id and is_active_project_member(request.user.id, project_id))
-            or is_admin
-        ):
-            return Response(
-                {"error": "You are not allowed to edit this comment"},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        current_instance = json.dumps(IssueCommentSerializer(issue_comment).data, cls=DjangoJSONEncoder)
-
-        # Validation check if another comment on this work item already has the
-        # resulting external source/id pair (either field may change on its own).
-        # Like create, only a complete pair is checked.
-        if "external_id" in request.data or "external_source" in request.data:
-            external_id = request.data.get("external_id", issue_comment.external_id)
-            external_source = request.data.get("external_source", issue_comment.external_source)
-            existing_comment = (
-                IssueComment.objects.filter(
-                    project_id=project_id,
-                    workspace__slug=slug,
-                    issue_id=issue_id,
-                    external_source=external_source,
-                    external_id=external_id,
-                )
-                .exclude(pk=issue_comment.pk)
-                .first()
-                if external_id and external_source
-                else None
-            )
-            if existing_comment:
-                return Response(
-                    {
-                        "error": "Work item comment with the same external id and external source already exists",
-                        "id": str(existing_comment.id),
-                    },
-                    status=status.HTTP_409_CONFLICT,
-                )
-
-        serializer = IssueCommentCreateSerializer(issue_comment, data=request.data, partial=True)
-        if serializer.is_valid():
-            serializer.save()
-            saved_data = with_saved_comment_html(request.data, serializer.instance)
-            issue_activity.delay(
-                type="comment.activity.updated",
-                requested_data=json.dumps(saved_data, cls=DjangoJSONEncoder),
-                actor_id=str(request.user.id),
-                issue_id=str(issue_id),
-                project_id=str(project_id),
-                current_instance=current_instance,
-                epoch=int(timezone.now().timestamp()),
-            )
-            # Send the model activity
-            model_activity.delay(
-                model_name="issue_comment",
-                model_id=str(pk),
-                requested_data=saved_data,
-                current_instance=current_instance,
-                actor_id=request.user.id,
-                slug=slug,
-                origin=base_host(request=request, is_app=True),
-            )
-
-            issue_comment = IssueComment.objects.get(pk=serializer.instance.id)
-            serializer = IssueCommentSerializer(issue_comment)
-            return Response(serializer.data, status=status.HTTP_200_OK)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return _write_comment(self, request, slug, project_id, issue_id, pk)
 
     @issue_comment_docs(
         operation_id="delete_work_item_comment",
@@ -1969,37 +1888,13 @@ class IssueCommentDetailAPIEndpoint(BaseAPIView):
         Permanently remove a comment from a work item.
         Records deletion activity for audit purposes.
         """
-        issue = Issue.objects.get(workspace__slug=slug, project_id=project_id, pk=issue_id)
-        # admins (including a workspace admin with a project GUEST role) skip the guest visibility gate
-        is_admin = is_project_or_workspace_admin(request.user.id, project_id, slug)
-        if not is_admin and guest_cannot_view_issue(request.user.id, issue, slug):
-            raise Issue.DoesNotExist()
-        issue_comment = IssueComment.objects.get(workspace__slug=slug, project_id=project_id, issue_id=issue_id, pk=pk)
-        if not (
-            (issue_comment.created_by_id == request.user.id and is_active_project_member(request.user.id, project_id))
-            or is_admin
-        ):
-            return Response(
-                {"error": "You are not allowed to delete this comment"},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        current_instance = json.dumps(IssueCommentSerializer(issue_comment).data, cls=DjangoJSONEncoder)
-        issue_comment.delete()
-        issue_activity.delay(
-            type="comment.activity.deleted",
-            requested_data=json.dumps({"comment_id": str(pk)}),
-            actor_id=str(request.user.id),
-            issue_id=str(issue_id),
-            project_id=str(project_id),
-            current_instance=current_instance,
-            epoch=int(timezone.now().timestamp()),
-        )
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        return _write_comment(self, request, slug, project_id, issue_id, pk)
 
 
 class IssueActivityListAPIEndpoint(BaseAPIView):
     permission_classes = [ProjectEntityPermission]
     use_read_replica = True
+    atpp_endpoint = True
 
     @issue_activity_docs(
         operation_id="list_work_item_activities",
@@ -2029,6 +1924,8 @@ class IssueActivityListAPIEndpoint(BaseAPIView):
         Retrieve chronological activity logs for an issue.
         Excludes comment, vote, reaction, and draft activities.
         """
+        if _contract_read(request):
+            return stream(request, scoped(request, slug, project_id), issue_id, "activities")
         issue = Issue.objects.get(workspace__slug=slug, project_id=project_id, pk=issue_id)
         if guest_cannot_view_issue(request.user.id, issue, slug):
             raise Issue.DoesNotExist()
@@ -2062,6 +1959,7 @@ class IssueActivityDetailAPIEndpoint(BaseAPIView):
 
     permission_classes = [ProjectEntityPermission]
     use_read_replica = True
+    atpp_endpoint = True
 
     @issue_activity_docs(
         operation_id="retrieve_work_item_activity",
@@ -2092,6 +1990,8 @@ class IssueActivityDetailAPIEndpoint(BaseAPIView):
         Retrieve details of a specific activity.
         Excludes comment, vote, reaction, and draft activities.
         """
+        if _contract_read(request):
+            return _child_detail(request, scoped(request, slug, project_id), issue_id, pk, "activities")
         issue = Issue.objects.get(workspace__slug=slug, project_id=project_id, pk=issue_id)
         if guest_cannot_view_issue(request.user.id, issue, slug):
             raise Issue.DoesNotExist()
@@ -2589,6 +2489,8 @@ class IssueAttachmentDetailAPIEndpoint(BaseAPIView):
 class IssueSearchEndpoint(BaseAPIView):
     """Endpoint to search across multiple fields in the issues"""
 
+    # The legacy wrapper remains a capped source of candidates, even on primary.
+    atpp_endpoint = True
     use_read_replica = True
 
     @extend_schema(

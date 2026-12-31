@@ -41,6 +41,8 @@ from plane.utils.openapi import (
 class StateListCreateAPIEndpoint(BaseAPIView):
     """State List and Create Endpoint"""
 
+    atpp_endpoint = True
+
     serializer_class = StateSerializer
     model = State
     permission_classes = [ProjectEntityPermission]
@@ -159,6 +161,13 @@ class StateListCreateAPIEndpoint(BaseAPIView):
         Retrieve all workflow states for a project.
         Returns paginated results when listing all states.
         """
+        from plane.atpp.core import PRIMARY
+
+        if request.headers.get("Plane-Read") == PRIMARY:
+            from plane.atpp.access import scoped
+            from plane.atpp.reads import states
+
+            return states(request, scoped(request, slug, project_id))
         return self.paginate(
             request=request,
             queryset=(self.get_queryset()),

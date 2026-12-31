@@ -3,10 +3,11 @@
 # See the LICENSE file for details.
 
 # Type imports
+from functools import partial
 from typing import Any
 
 # Django imports
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 
 # Module imports
@@ -75,7 +76,14 @@ class SoftDeleteModel(models.Model):
             self.deleted_at = timezone.now()
             self.save(using=using)
 
-            soft_delete_related_objects.delay(self._meta.app_label, self._meta.model_name, self.pk, using=using)
+            # A related-object cleanup must never run ahead of a guarded
+            # deletion, or survive a rollback of the enclosing transaction.
+            transaction.on_commit(
+                partial(
+                    soft_delete_related_objects.delay, self._meta.app_label, self._meta.model_name, self.pk, using=using
+                ),
+                using=using,
+            )
 
         else:
             # Perform hard delete if soft deletion is not enabled

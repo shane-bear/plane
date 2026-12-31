@@ -19,6 +19,7 @@ from rest_framework.response import Response
 from drf_spectacular.utils import OpenApiResponse, OpenApiRequest
 
 # Module imports
+from plane.atpp.legacy import reject_reserved, save_intake
 from plane.api.serializers import (
     IntakeIssueSerializer,
     IssueSerializer,
@@ -201,6 +202,8 @@ class IntakeIssueListCreateAPIEndpoint(BaseAPIView):
 
         # create an issue
         issue_data = request.data.get("issue", {})
+        reject_reserved(request.data)
+        reject_reserved(issue_data)
         # Accept both "description" and "description_json" keys for the description_json field
         description_json = issue_data.get("description") or issue_data.get("description_json") or {}
         # Sanitize description_html before saving to prevent stored XSS (GHSA-hh2r-3hwp-mvq3)
@@ -381,6 +384,8 @@ class IntakeIssueDetailAPIEndpoint(BaseAPIView):
 
         # Get issue data
         issue_data = request.data.pop("issue", False)
+        reject_reserved(issue_data)
+        reject_reserved(request.data)
         issue_serializer = None
         intake_serializer = None
 
@@ -435,7 +440,10 @@ class IntakeIssueDetailAPIEndpoint(BaseAPIView):
             if not intake_serializer.is_valid():
                 return Response(intake_serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-        # Both serializers are valid, now save them
+        # Publish activities only after both changes have committed.
+        if intake_serializer:
+            before_intake = json.dumps(IntakeIssueSerializer(intake_issue).data, cls=DjangoJSONEncoder)
+        intake_issue = save_intake(intake_issue, issue_serializer, intake_serializer)
         if issue_serializer:
             current_instance = issue
             # Log all the updates; read-only fields are ignored on save, so they are not reported either.
@@ -453,12 +461,9 @@ class IntakeIssueDetailAPIEndpoint(BaseAPIView):
                 epoch=int(timezone.now().timestamp()),
                 intake=str(intake_issue.id),
             )
-            issue_serializer.save()
 
-        # Save intake issue (state transition happens in serializer's update method)
         if intake_serializer:
-            current_instance = json.dumps(IntakeIssueSerializer(intake_issue).data, cls=DjangoJSONEncoder)
-            intake_serializer.save()
+            current_instance = before_intake
 
             # create a activity for status change
             issue_activity.delay(
@@ -473,9 +478,7 @@ class IntakeIssueDetailAPIEndpoint(BaseAPIView):
                 origin=base_host(request=request, is_app=True),
                 intake=str(intake_issue.id),
             )
-            return Response(IntakeIssueSerializer(intake_issue).data, status=status.HTTP_200_OK)
-        else:
-            return Response(IntakeIssueSerializer(intake_issue).data, status=status.HTTP_200_OK)
+        return Response(IntakeIssueSerializer(intake_issue).data, status=status.HTTP_200_OK)
 
     @intake_docs(
         operation_id="delete_intake_work_item",

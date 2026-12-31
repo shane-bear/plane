@@ -12,6 +12,9 @@ import logging
 from typing import Callable, Optional
 
 from django.http import HttpRequest, HttpResponse
+from django.utils.cache import patch_vary_headers
+
+from plane.atpp.core import PRIMARY
 
 from plane.utils.core import (
     set_use_read_replica,
@@ -54,13 +57,19 @@ class ReadReplicaRoutingMiddleware:
             HttpResponse: The HTTP response from the view
         """
         # For non-read operations, set primary database immediately
-        if request.method not in self.READ_ONLY_METHODS:
+        primary = request.headers.get("Plane-Read") == PRIMARY
+        if primary or request.method not in self.READ_ONLY_METHODS:
             set_use_read_replica(False)
             logger.debug(f"Routing {request.method} {request.path} to primary database")
 
         try:
             # Process the request through the middleware chain
             response = self.get_response(request)
+            if getattr(request, "atpp_endpoint", False) is True:
+                patch_vary_headers(response, ["Plane-Read"])
+                if primary:
+                    response["Plane-Read"] = PRIMARY
+                    response["Cache-Control"] = "no-store"
             return response
         finally:
             # Always clean up context, even if an exception occurs
@@ -84,9 +93,12 @@ class ReadReplicaRoutingMiddleware:
             view_args: Positional arguments for the view
             view_kwargs: Keyword arguments for the view
         """
-        # Only process read operations (write operations already handled in __call__)
+        # A primary result is only authoritative from handlers implementing the
+        # contract. In particular an unmatched URL must not bless a proxy 404.
+        view = getattr(view_func, "cls", None)
+        request.atpp_endpoint = getattr(view, "atpp_endpoint", False) is True
         if request.method in self.READ_ONLY_METHODS:
-            use_replica = self._should_use_read_replica(view_func)
+            use_replica = request.headers.get("Plane-Read") != PRIMARY and self._should_use_read_replica(view_func)
             set_use_read_replica(use_replica)
 
             db_type = "read replica" if use_replica else "primary database"

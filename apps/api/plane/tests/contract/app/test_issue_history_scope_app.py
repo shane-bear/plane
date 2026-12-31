@@ -44,9 +44,13 @@ def _rows_in_project(issue, project, actor):
     IssueActivity.objects.create(
         issue=issue, project=project, workspace=project.workspace, actor=actor, verb="created", field="link"
     )
-    IssueComment.objects.create(
-        issue=issue, project=project, workspace=project.workspace, actor=actor, comment_html="<p>c</p>"
+    comment = IssueComment.objects.create(
+        issue=issue, project=issue.project, workspace=issue.workspace, actor=actor, comment_html="<p>c</p>"
     )
+    if issue.project_id != project.pk:
+        # Simulate inconsistent historical data; a new comment cannot target
+        # an issue in a different project.
+        IssueComment._base_manager.filter(pk=comment.pk).update(project=project, workspace=project.workspace)
 
 
 @pytest.mark.contract

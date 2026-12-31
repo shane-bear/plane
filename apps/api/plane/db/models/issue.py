@@ -10,7 +10,7 @@ from django.conf import settings
 from django.contrib.postgres.fields import ArrayField
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
-from django.db import models, transaction, connection
+from django.db import models, transaction
 from django.utils import timezone
 from django.db.models import Q
 from django import apps
@@ -18,10 +18,10 @@ from django import apps
 # Module imports
 from plane.utils.html_processor import strip_tags
 from plane.utils.path_validator import sanitize_filename
-from plane.db.mixins import SoftDeletionManager, ChangeTrackerMixin
+from plane.db.mixins import ChangeTrackerMixin
+from plane.atpp.guards import LiveManager, AllManager, protect_issue, protect_comment
 from plane.utils.exception_logger import log_exception
 from .project import ProjectBaseModel
-from plane.utils.uuid import convert_uuid_to_integer
 from .description import Description
 from .state import StateGroup
 
@@ -89,7 +89,7 @@ def get_default_display_properties():
 
 
 # TODO: Handle identifiers for Bulk Inserts - nk
-class IssueManager(SoftDeletionManager):
+class IssueManager(LiveManager):
     def get_queryset(self):
         return (
             super()
@@ -102,7 +102,18 @@ class IssueManager(SoftDeletionManager):
 
 
 class Issue(ChangeTrackerMixin, ProjectBaseModel):
-    TRACKED_FIELDS = ["state_id"]
+    TRACKED_FIELDS = [
+        "state_id",
+        "is_draft",
+        "archived_at",
+        "deleted_at",
+        "project_id",
+        "priority",
+        "external_id",
+        "external_source",
+        "completed_at",
+    ]
+    state_revision = models.PositiveBigIntegerField(default=1, editable=False)
 
     PRIORITY_CHOICES = (
         ("urgent", "Urgent"),
@@ -170,6 +181,8 @@ class Issue(ChangeTrackerMixin, ProjectBaseModel):
     )
 
     issue_objects = IssueManager()
+    objects = LiveManager()
+    all_objects = AllManager()
 
     class Meta:
         verbose_name = "Issue"
@@ -177,21 +190,13 @@ class Issue(ChangeTrackerMixin, ProjectBaseModel):
         db_table = "issues"
         ordering = ("-created_at",)
 
+    @transaction.atomic(using="default")
     def save(self, *args, **kwargs):
-        self._ensure_default_state()
+        protect_issue(self, kwargs)
         kwargs = self._sync_completed_at(kwargs)
 
         if self._state.adding:
             with transaction.atomic():
-                # Create a lock for this specific project using a transaction-level advisory lock
-                # This ensures only one transaction per project can execute this code at a time
-                # The lock is automatically released when the transaction ends
-                lock_key = convert_uuid_to_integer(self.project.id)
-
-                with connection.cursor() as cursor:
-                    # Get an exclusive transaction-level lock using the project ID as the lock key
-                    cursor.execute("SELECT pg_advisory_xact_lock(%s)", [lock_key])
-
                 # Get the last sequence for the project
                 last_sequence = IssueSequence.objects.filter(project=self.project).aggregate(
                     largest=models.Max("sequence")
@@ -449,6 +454,9 @@ class IssueActivity(ProjectBaseModel):
 
 
 class IssueComment(ChangeTrackerMixin, ProjectBaseModel):
+    objects = LiveManager()
+    all_objects = AllManager()
+    atpp_binding = models.JSONField(null=True, editable=False)
     comment_stripped = models.TextField(verbose_name="Comment", blank=True)
     comment_json = models.JSONField(blank=True, default=dict)
     comment_html = models.TextField(blank=True, default="<p></p>")
@@ -501,6 +509,7 @@ class IssueComment(ChangeTrackerMixin, ProjectBaseModel):
         }
 
         with transaction.atomic():
+            protect_comment(self, kwargs)
             super(IssueComment, self).save(*args, **kwargs)
 
             if is_creating or not self.description_id:
@@ -533,6 +542,13 @@ class IssueComment(ChangeTrackerMixin, ProjectBaseModel):
         verbose_name = "Issue Comment"
         verbose_name_plural = "Issue Comments"
         db_table = "issue_comments"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["issue", "external_source", "external_id"],
+                condition=Q(external_id__startswith="atpp-note:v1:"),
+                name="atpp_note_key_unique",
+            ),
+        ]
         ordering = ("-created_at",)
 
     def __str__(self):
@@ -745,6 +761,9 @@ class IssueVersion(ProjectBaseModel):
             IssueAssignee = apps.get_model("db.IssueAssignee")
             IssueLabel = apps.get_model("db.IssueLabel")
 
+            from plane.atpp.legacy import version_meta
+
+            issue = Issue.objects.select_related("project", "assessment").get(pk=issue.pk)
             cycle_issue = CycleIssue.objects.filter(issue=issue).first()
 
             cls.objects.create(
@@ -769,7 +788,7 @@ class IssueVersion(ProjectBaseModel):
                 cycle=cycle_issue.cycle_id if cycle_issue else None,
                 modules=list(Module.objects.filter(issue=issue).values_list("id", flat=True)),
                 properties={},
-                meta={},
+                meta=version_meta(issue),
                 last_saved_at=timezone.now(),
                 owned_by=user,
             )

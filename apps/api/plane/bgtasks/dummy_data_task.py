@@ -26,7 +26,6 @@ from plane.db.models import (
     Cycle,
     Module,
     Issue,
-    IssueSequence,
     IssueAssignee,
     IssueLabel,
     IssueActivity,
@@ -277,11 +276,6 @@ def create_issues(workspace, project, user_id, issue_count):
 
     issues = []
 
-    # Get the maximum sequence_id
-    last_id = IssueSequence.objects.filter(project=project).aggregate(largest=Max("sequence"))["largest"]
-
-    last_id = 1 if last_id is None else last_id + 1
-
     # Get the maximum sort order
     largest_sort_order = Issue.objects.filter(
         project=project, state_id=states[random.randint(0, len(states) - 1)]
@@ -309,7 +303,6 @@ def create_issues(workspace, project, user_id, issue_count):
                 name=text[:254],
                 description_html=f"<p>{text}</p>",
                 description_stripped=text,
-                sequence_id=last_id,
                 sort_order=largest_sort_order,
                 start_date=start_date,
                 target_date=end_date,
@@ -319,22 +312,9 @@ def create_issues(workspace, project, user_id, issue_count):
         )
 
         largest_sort_order = largest_sort_order + random.randint(0, 1000)
-        last_id = last_id + 1
 
-    issues = Issue.objects.bulk_create(issues, ignore_conflicts=True, batch_size=1000)
-    # Sequences
-    _ = IssueSequence.objects.bulk_create(
-        [
-            IssueSequence(
-                issue=issue,
-                sequence=issue.sequence_id,
-                project=project,
-                workspace=workspace,
-            )
-            for issue in issues
-        ],
-        batch_size=100,
-    )
+    # The guarded manager allocates and reserves sequence numbers under lock.
+    issues = Issue.objects.bulk_create(issues, batch_size=1000)
 
     # Track the issue activities
     IssueActivity.objects.bulk_create(
