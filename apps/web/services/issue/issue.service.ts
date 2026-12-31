@@ -6,6 +6,7 @@
 
 // plane imports
 import { API_BASE_URL } from "@plane/constants";
+import { ATPP_READ } from "@plane/services";
 import { EIssueServiceType } from "@plane/types";
 import type {
   TIssueParams,
@@ -51,6 +52,7 @@ export class IssueService extends APIService {
       path,
       {
         params: queries,
+        headers: { "Plane-Read": ATPP_READ },
       },
       config
     )
@@ -68,7 +70,7 @@ export class IssueService extends APIService {
   ): Promise<TIssuesResponse> {
     return this.get(
       `/api/workspaces/${workspaceSlug}/projects/${projectId}/v2/${this.serviceType}/`,
-      { params: queries },
+      { params: queries, headers: { "Plane-Read": ATPP_READ } },
       config
     )
       .then((response) => response?.data)
@@ -113,6 +115,7 @@ export class IssueService extends APIService {
   async retrieve(workspaceSlug: string, projectId: string, issueId: string, queries?: any): Promise<TIssue> {
     return this.get(`/api/workspaces/${workspaceSlug}/projects/${projectId}/${this.serviceType}/${issueId}/`, {
       params: queries,
+      headers: { "Plane-Read": ATPP_READ },
     })
       .then(async (response) => {
         // add is_epic flag when the service type is epic
@@ -129,6 +132,7 @@ export class IssueService extends APIService {
   async retrieveIssues(workspaceSlug: string, projectId: string, issueIds: string[]): Promise<TIssue[]> {
     return this.get(`/api/workspaces/${workspaceSlug}/projects/${projectId}/${this.serviceType}/list/`, {
       params: { issues: issueIds.join(",") },
+      headers: { "Plane-Read": ATPP_READ },
     })
       .then(async (response) => response?.data)
       .catch((error) => {
@@ -444,6 +448,7 @@ export class IssueService extends APIService {
   ): Promise<TIssue> {
     return this.get(`/api/workspaces/${workspaceSlug}/work-items/${project_identifier}-${issue_sequence}/`, {
       params: queries,
+      headers: { "Plane-Read": ATPP_READ },
     })
       .then(async (response) => {
         // add is_epic flag when the service type is epic

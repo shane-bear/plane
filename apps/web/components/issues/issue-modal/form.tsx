@@ -231,7 +231,7 @@ export const IssueFormRoot = observer(function IssueFormRoot(props: IssueFormPro
       return;
 
     const submitData = !data?.id
-      ? formData
+      ? { ...formData }
       : {
           ...getChangedIssuefields(formData, dirtyFields as { [key: string]: boolean | undefined }),
           project_id: getValues<"project_id">("project_id"),
@@ -239,6 +239,18 @@ export const IssueFormRoot = observer(function IssueFormRoot(props: IssueFormPro
           description_html: formData.description_html ?? "<p></p>",
           type_id: getValues<"type_id">("type_id"),
         };
+
+    // A duplicate is a new unclassified item, never a copy of a source assessment or binding.
+    if (!data?.id) {
+      delete submitData.atpp;
+      delete submitData.policy_revision;
+      delete submitData.state_revision;
+      // Detail responses may contain integration metadata outside TIssue.
+      // Never bind a new copy to the original item's producer or key.
+      Reflect.deleteProperty(submitData, "external_source");
+      Reflect.deleteProperty(submitData, "external_id");
+      if (getProjectById(formData.project_id)?.priority_mode === "atpp") delete submitData.priority;
+    }
 
     // this condition helps to move the issues from draft to project issues
     if (formData.hasOwnProperty("is_draft")) submitData.is_draft = formData.is_draft;

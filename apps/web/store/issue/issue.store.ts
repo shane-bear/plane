@@ -69,7 +69,31 @@ export class IssueStore implements IIssueStore {
         set(this.issuesIdentifierMap, issueIdentifier, issue.id);
 
         if (!this.issuesMap[issue.id]) set(this.issuesMap, issue.id, issue);
-        else update(this.issuesMap, issue.id, (prevIssue) => ({ ...prevIssue, ...issue }));
+        else
+          update(this.issuesMap, issue.id, (previous: TIssue) => {
+            const merged = { ...previous, ...issue };
+            // A late list response must not roll a committed transition or regrade back.
+            // State and assessment clocks advance independently; a mode change can omit atpp.
+            if (previous.state_revision && (issue.state_revision ?? 0) < previous.state_revision) {
+              merged.state_revision = previous.state_revision;
+              merged.state_id = previous.state_id;
+              merged.archived_at = previous.archived_at;
+              merged.is_draft = previous.is_draft;
+            }
+            if (
+              previous.policy_revision &&
+              ((issue.policy_revision ?? 0) < previous.policy_revision ||
+                (issue.policy_revision === previous.policy_revision &&
+                  (issue.atpp?.revision ?? 0) < (previous.atpp?.revision ?? 0)))
+            ) {
+              merged.policy_revision = previous.policy_revision;
+              merged.atpp = previous.atpp;
+              merged.priority = previous.priority;
+            } else if (issue.policy_revision && !("atpp" in issue)) {
+              delete merged.atpp;
+            }
+            return merged;
+          });
       });
     });
   };

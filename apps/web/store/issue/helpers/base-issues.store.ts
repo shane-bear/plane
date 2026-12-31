@@ -8,7 +8,9 @@ import { isEqual, concat, get, indexOf, isEmpty, orderBy, pull, set, uniq, updat
 import { action, computed, makeObservable, observable, runInAction } from "mobx";
 import { computedFn } from "mobx-utils";
 // plane constants
-import { ALL_ISSUES, ISSUE_PRIORITIES } from "@plane/constants";
+import { ALL_ISSUES, API_BASE_URL, ISSUE_PRIORITIES } from "@plane/constants";
+import { AtppClient, AtppError } from "@plane/services";
+import { openAtpp } from "@/components/atpp/events";
 // types
 import type {
   TIssue,
@@ -87,6 +89,7 @@ export interface IBaseIssuesStore {
   removeCycleFromIssue: (workspaceSlug: string, projectId: string, issueId: string) => Promise<void>;
 
   addIssueToList: (issueId: string) => void;
+  updateIssueList(issue?: TIssue, issueBeforeUpdate?: TIssue): void;
   removeIssueFromList: (issueId: string) => void;
   addIssuesToModule: (
     workspaceSlug: string,
@@ -561,6 +564,60 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
   ) {
     // Store Before state of the issue
     const issueBeforeUpdate = clone(this.rootIssueStore.issues.getIssueById(issueId));
+    if (
+      shouldSync &&
+      ("state_id" in data || "priority" in data) &&
+      this.rootIssueStore.rootStore.projectRoot.project.getProjectById(projectId)?.priority_mode === "atpp"
+    ) {
+      if (!issueBeforeUpdate || issueBeforeUpdate.project_id !== projectId)
+        throw new AtppError("projection_incomplete");
+      const { state_id, state_revision, policy_revision } = issueBeforeUpdate;
+      const target = {
+        workspaceSlug,
+        projectId,
+        issueId,
+        minimum: issueBeforeUpdate.atpp?.revision,
+        policyRevision: policy_revision,
+        stateRevision: state_revision,
+      };
+      if ("priority" in data && data.priority !== issueBeforeUpdate.priority) {
+        openAtpp(target);
+        return;
+      }
+      if ("state_id" in data && (data.state_id !== state_id || Object.keys(data).length === 1)) {
+        // State boards also supply drag metadata. Never combine a transition
+        // with a second property update or pre-apply an optimistic state.
+        if (
+          !state_id ||
+          !state_revision ||
+          !policy_revision ||
+          !data.state_id ||
+          Object.keys(data).some((key) => !["state_id", "id", "project_id", "sort_order"].includes(key))
+        ) {
+          throw new AtppError("unsupported_contract");
+        }
+        const client = new AtppClient(API_BASE_URL, workspaceSlug, projectId);
+        try {
+          const result = await client.transition(issueId, state_id, state_revision, policy_revision, data.state_id);
+          const current = this.rootIssueStore.issues.getIssueById(issueId);
+          if (!current || current.project_id !== projectId || current.state_revision !== state_revision) return;
+          const patch = { state_id: result.state, state_revision: result.state_revision };
+          const updated = { ...current, ...patch };
+          this.updateIssueList(updated, current);
+          this.updateParentStats(current, updated);
+          this.rootIssueStore.issues.updateIssue(issueId, patch);
+          this.fetchParentStats(workspaceSlug, projectId);
+        } catch (error) {
+          openAtpp({
+            ...target,
+            stateError: error instanceof AtppError && error.status === 409 ? "conflict" : "unconfirmed",
+            requestedState: data.state_id,
+          });
+          throw error;
+        }
+        return;
+      }
+    }
     try {
       // Update the Respective Stores
       this.rootIssueStore.issues.updateIssue(issueId, data);
@@ -721,6 +778,11 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
    */
   bulkUpdateProperties = async (workspaceSlug: string, projectId: string, data: TBulkOperationsPayload) => {
     const issueIds = data.issue_ids;
+    if (
+      this.rootIssueStore.rootStore.projectRoot.project.getProjectById(projectId)?.priority_mode === "atpp" &&
+      ("priority" in data.properties || "state_id" in data.properties)
+    )
+      throw new AtppError("unsupported_contract");
     // make request to update issue properties
     await this.issueService.bulkOperations(workspaceSlug, projectId, data);
     // update issues in the store

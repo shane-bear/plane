@@ -38,6 +38,7 @@ import {
 import { KanbanIssueBlockLoader } from "@/components/ui/loader/layouts/kanban-layout-loader";
 import { useWorkFlowFDragNDrop } from "@/components/workflow";
 // hooks
+import { useProject } from "@/hooks/store/use-project";
 import { useProjectState } from "@/hooks/store/use-project-state";
 import { useIntersectionObserver } from "@/hooks/use-intersection-observer";
 import { useIssuesStore } from "@/hooks/use-issue-layout-store";
@@ -99,6 +100,7 @@ export const KanbanGroup = observer(function KanbanGroup(props: IKanbanGroup) {
   const { t } = useTranslation();
   // hooks
   const projectState = useProjectState();
+  const { currentProjectDetails } = useProject();
 
   const {
     issues: { getGroupIssueCount, getPaginationData, getIssueLoader },
@@ -209,7 +211,7 @@ export const KanbanGroup = observer(function KanbanGroup(props: IKanbanGroup) {
       if (groupByKey === "state") {
         preloadedData = { ...preloadedData, state_id: groupValue };
       } else if (groupByKey === "priority") {
-        preloadedData = { ...preloadedData, priority: groupValue };
+        if (currentProjectDetails?.priority_mode !== "atpp") preloadedData = { ...preloadedData, priority: groupValue };
       } else if (groupByKey === "cycle") {
         preloadedData = { ...preloadedData, cycle_id: groupValue };
       } else if (groupByKey === "module") {
@@ -229,7 +231,8 @@ export const KanbanGroup = observer(function KanbanGroup(props: IKanbanGroup) {
       if (subGroupByKey === "state") {
         preloadedData = { ...preloadedData, state_id: subGroupValue };
       } else if (subGroupByKey === "priority") {
-        preloadedData = { ...preloadedData, priority: subGroupValue };
+        if (currentProjectDetails?.priority_mode !== "atpp")
+          preloadedData = { ...preloadedData, priority: subGroupValue };
       } else if (subGroupByKey === "cycle") {
         preloadedData = { ...preloadedData, cycle_id: subGroupValue };
       } else if (subGroupByKey === "module") {

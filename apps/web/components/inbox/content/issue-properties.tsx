@@ -23,6 +23,7 @@ import { getDate, renderFormattedPayloadDate, generateWorkItemLink } from "@plan
 import { SidebarPropertyListItem } from "@/components/common/layout/sidebar/property-list-item";
 import { IntakeStateSelect } from "@/components/dropdowns/intake-state/intake-state-select";
 import { MemberSelect } from "@/components/dropdowns/member/member-select";
+import { AtppBadge } from "@/components/atpp/common";
 import { PrioritySelect } from "@/components/dropdowns/priority/priority-select";
 import { StateSelect } from "@/components/dropdowns/state/state-select";
 import type { TIssueOperations } from "@/components/issues/issue-detail";
@@ -110,15 +111,17 @@ export const InboxIssueContentProperties = observer(function InboxIssueContentPr
             </SidebarPropertyListItem>
             {/* Priority */}
             <SidebarPropertyListItem icon={PriorityOutline} label="Priority">
-              <PrioritySelect
-                value={issue?.priority}
-                onChange={(val) => {
-                  if (!issue?.id) return;
-                  void issueOperations.update(workspaceSlug, projectId, issue.id, { priority: val });
-                }}
-                disabled={!isEditable}
-                variant="select-ghost-md"
-              />
+              <AtppBadge issue={{ ...issue, id: issue.id, project_id: projectId }}>
+                <PrioritySelect
+                  value={issue?.priority}
+                  onChange={(val) => {
+                    if (!issue?.id) return;
+                    void issueOperations.update(workspaceSlug, projectId, issue.id, { priority: val });
+                  }}
+                  disabled={!isEditable}
+                  variant="select-ghost-md"
+                />
+              </AtppBadge>
             </SidebarPropertyListItem>
           </div>
         </div>

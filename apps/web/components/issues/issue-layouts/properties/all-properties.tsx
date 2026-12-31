@@ -284,7 +284,7 @@ export const IssueProperties = observer(function IssueProperties(props: IIssuePr
   }
 
   // priority
-  if (isShown("priority")) {
+  if (isShown("priority") && projectDetails?.priority_mode !== "atpp") {
     const priority = ISSUE_PRIORITIES.find((option) => option.key === issue.priority);
     const renderPriority = (extra: TPropertyEditorProps) => (
       <PrioritySelect

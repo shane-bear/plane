@@ -17,6 +17,7 @@ import { getDate, getIssueDueDateClassName, renderFormattedPayloadDate } from "@
 // components
 import { EstimateSelect } from "@/components/dropdowns/estimate/estimate-select";
 import { MemberSelect } from "@/components/dropdowns/member/member-select";
+import { AtppBadge } from "@/components/atpp/common";
 import { PrioritySelect } from "@/components/dropdowns/priority/priority-select";
 import { StateSelect } from "@/components/dropdowns/state/state-select";
 // hooks
@@ -42,17 +43,17 @@ type Props = {
   issue: TIssue;
 };
 
+const handleEventPropagation = (e: SyntheticEvent<HTMLDivElement>) => {
+  e.stopPropagation();
+  e.preventDefault();
+};
+
 export const SubIssuesListItemProperties = observer(function SubIssuesListItemProperties(props: Props) {
   const { workspaceSlug, parentIssueId, issueId, canEdit, updateSubIssue, displayProperties, issue } = props;
   const { t } = useTranslation();
   const { getStateById } = useProjectState();
   const { areEstimateEnabledByProjectId } = useProjectEstimates();
   const { data: userProfile } = useUserProfile();
-
-  const handleEventPropagation = (e: SyntheticEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    e.preventDefault();
-  };
 
   const handleStartDate = (date: Date | null) => {
     if (issue.project_id) {
@@ -121,18 +122,20 @@ export const SubIssuesListItemProperties = observer(function SubIssuesListItemPr
       </WithDisplayPropertiesHOC>
 
       <WithDisplayPropertiesHOC displayProperties={displayProperties} displayPropertyKey="priority">
-        <PrioritySelect
-          value={issue.priority}
-          onChange={(val) =>
-            issue.project_id &&
-            updateSubIssue(workspaceSlug, issue.project_id, parentIssueId, issueId, {
-              priority: val,
-            })
-          }
-          disabled={!canEdit}
-          variant="pill-sm"
-          tooltip
-        />
+        <AtppBadge issue={issue}>
+          <PrioritySelect
+            value={issue.priority}
+            onChange={(val) =>
+              issue.project_id &&
+              updateSubIssue(workspaceSlug, issue.project_id, parentIssueId, issueId, {
+                priority: val,
+              })
+            }
+            disabled={!canEdit}
+            variant="pill-sm"
+            tooltip
+          />
+        </AtppBadge>
       </WithDisplayPropertiesHOC>
 
       {/* merged dates */}

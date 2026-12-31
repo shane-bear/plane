@@ -29,6 +29,7 @@ import { cn } from "@plane/utils";
 import { ListLoaderItemRow } from "@/components/ui/loader/layouts/list-layout-loader";
 import { useWorkFlowFDragNDrop } from "@/components/workflow";
 // hooks
+import { useProject } from "@/hooks/store/use-project";
 import { useProjectState } from "@/hooks/store/use-project-state";
 import { useIntersectionObserver } from "@/hooks/use-intersection-observer";
 import { useIssuesStore } from "@/hooks/use-issue-layout-store";
@@ -106,6 +107,7 @@ export const ListGroup = observer(function ListGroup(props: Props) {
   const groupRef = useRef<HTMLDivElement | null>(null);
   const { t } = useTranslation();
   const projectState = useProjectState();
+  const { currentProjectDetails } = useProject();
 
   const {
     issues: { getGroupIssueCount, getPaginationData, getIssueLoader },
@@ -157,7 +159,7 @@ export const ListGroup = observer(function ListGroup(props: Props) {
       if (groupByKey === "state") {
         preloadedData = { ...preloadedData, state_id: value };
       } else if (groupByKey === "priority") {
-        preloadedData = { ...preloadedData, priority: value };
+        if (currentProjectDetails?.priority_mode !== "atpp") preloadedData = { ...preloadedData, priority: value };
       } else if (groupByKey === "labels" && value != "None") {
         preloadedData = { ...preloadedData, label_ids: [value] };
       } else if (groupByKey === "assignees" && value != "None") {
