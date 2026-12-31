@@ -12,6 +12,7 @@ import type { TIssuePriorities, TIssueServiceType } from "@plane/types";
 import { EIssueServiceType } from "@plane/types";
 // components
 import { MemberSelect } from "@/components/dropdowns/member/member-select";
+import { AtppBadge } from "@/components/atpp/common";
 import { PrioritySelect } from "@/components/dropdowns/priority/priority-select";
 import { StateSelect } from "@/components/dropdowns/state/state-select";
 // hooks
@@ -71,13 +72,15 @@ export const RelationIssueProperty = observer(function RelationIssueProperty(pro
         tooltip
       />
 
-      <PrioritySelect
-        value={issue.priority}
-        onChange={handlePriorityChange}
-        disabled={disabled}
-        variant="pill-sm"
-        tooltip
-      />
+      <AtppBadge issue={issue}>
+        <PrioritySelect
+          value={issue.priority}
+          onChange={handlePriorityChange}
+          disabled={disabled}
+          variant="pill-sm"
+          tooltip
+        />
+      </AtppBadge>
 
       <MemberSelect
         value={issue.assignee_ids ?? []}

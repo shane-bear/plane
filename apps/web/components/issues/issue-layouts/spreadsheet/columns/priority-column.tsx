@@ -9,6 +9,7 @@ import { observer } from "mobx-react";
 // types
 import type { TIssue } from "@plane/types";
 // components
+import { AtppBadge } from "@/components/atpp/common";
 import { PrioritySelect } from "@/components/dropdowns/priority/priority-select";
 
 type Props = {
@@ -23,16 +24,20 @@ export const SpreadsheetPriorityColumn = observer(function SpreadsheetPriorityCo
 
   return (
     <div className="h-11 border-b-[0.5px] border-subtle">
-      <PrioritySelect
-        testId="spreadsheet-priority-select"
-        value={issue.priority}
-        onChange={(data) => onChange(issue, { priority: data }, { changed_property: "priority", change_details: data })}
-        disabled={disabled}
-        onClose={onClose}
-        // `.clickable` is what the table's keyboard navigation clicks on Enter / Space in a focused cell.
-        className="clickable"
-        variant="table-cell"
-      />
+      <AtppBadge issue={issue}>
+        <PrioritySelect
+          testId="spreadsheet-priority-select"
+          value={issue.priority}
+          onChange={(data) =>
+            onChange(issue, { priority: data }, { changed_property: "priority", change_details: data })
+          }
+          disabled={disabled}
+          onClose={onClose}
+          // `.clickable` is what the table's keyboard navigation clicks on Enter / Space in a focused cell.
+          className="clickable"
+          variant="table-cell"
+        />
+      </AtppBadge>
     </div>
   );
 });

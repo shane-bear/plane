@@ -27,6 +27,8 @@ import { LabelSelect } from "@/components/dropdowns/label/label-select";
 import { MemberSelect } from "@/components/dropdowns/member/member-select";
 import { ModuleSelect } from "@/components/dropdowns/module/module-select";
 import { PrioritySelect } from "@/components/dropdowns/priority/priority-select";
+import { AtppBadge } from "@/components/atpp/common";
+import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { StateSelect } from "@/components/dropdowns/state/state-select";
 import { ParentIssuesListModal } from "@/components/issues/parent-issues-list-modal";
 import { IssueIdentifier } from "@/components/issues/issue-detail/issue-identifier";
@@ -76,6 +78,10 @@ export const IssueDefaultProperties = observer(function IssueDefaultProperties(p
   const { data: userProfile } = useUserProfile();
   // derived values
   const projectDetails = getProjectById(projectId);
+  const {
+    issue: { getIssueById },
+  } = useIssueDetail();
+  const currentIssue = id && !isDraft ? getIssueById(id) : undefined;
 
   const { getIndex } = getTabIndex(ETabIndices.ISSUE_FORM, isMobile);
 
@@ -93,6 +99,7 @@ export const IssueDefaultProperties = observer(function IssueDefaultProperties(p
         render={({ field: { value, onChange } }) => (
           <StateSelect
             testId="create-work-item-state-select"
+            disabled={!!currentIssue && projectDetails?.priority_mode === "atpp"}
             // an empty state shows the project's default state, as the legacy dropdown did
             value={value || getProjectDefaultStateId(projectId)}
             onChange={(stateId) => {
@@ -105,22 +112,30 @@ export const IssueDefaultProperties = observer(function IssueDefaultProperties(p
           />
         )}
       />
-      <Controller
-        control={control}
-        name="priority"
-        render={({ field: { value, onChange } }) => (
-          <PrioritySelect
-            testId="create-work-item-priority-select"
-            value={value}
-            onChange={(priority) => {
-              onChange(priority);
-              handleFormChange();
-            }}
-            variant="pill-md"
-            tabIndex={getIndex("priority")}
-          />
-        )}
-      />
+      {projectDetails?.priority_mode === "atpp" ? (
+        currentIssue ? (
+          <AtppBadge issue={currentIssue} />
+        ) : (
+          <span className="text-body-sm-regular">{t("atpp.unclassified")}</span>
+        )
+      ) : (
+        <Controller
+          control={control}
+          name="priority"
+          render={({ field: { value, onChange } }) => (
+            <PrioritySelect
+              testId="create-work-item-priority-select"
+              value={value}
+              onChange={(priority) => {
+                onChange(priority);
+                handleFormChange();
+              }}
+              variant="pill-md"
+              tabIndex={getIndex("priority")}
+            />
+          )}
+        />
+      )}
       <Controller
         control={control}
         name="assignee_ids"

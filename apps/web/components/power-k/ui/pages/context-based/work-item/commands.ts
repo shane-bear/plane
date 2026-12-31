@@ -31,6 +31,7 @@ import type { ICycle, IIssueLabel, IModule, TIssue, TIssuePriorities } from "@pl
 import { EIssueServiceType, EUserPermissions } from "@plane/types";
 import { copyTextToClipboard } from "@plane/utils";
 // components
+import { openAtpp } from "@/components/atpp/events";
 import type { TPowerKCommandConfig } from "@/components/power-k/core/types";
 // hooks
 import { useProjectEstimates } from "@/hooks/store/estimates";
@@ -150,7 +151,7 @@ export const usePowerKWorkItemContextBasedCommands = (): TPowerKCommandConfig[] 
     const id = `${projectDetails?.identifier}-${entityDetails?.sequence_id}`;
     copyTextToClipboard(id)
       .then(() => {
-        setToast({
+        return setToast({
           type: "success",
           title: t("power_k.contextual_actions.work_item.copy_id_toast_success"),
         });
@@ -167,7 +168,7 @@ export const usePowerKWorkItemContextBasedCommands = (): TPowerKCommandConfig[] 
   const copyWorkItemTitleToClipboard = useCallback(() => {
     copyTextToClipboard(entityDetails?.name ?? "")
       .then(() => {
-        setToast({
+        return setToast({
           type: "success",
           title: t("power_k.contextual_actions.work_item.copy_title_toast_success"),
         });
@@ -185,7 +186,7 @@ export const usePowerKWorkItemContextBasedCommands = (): TPowerKCommandConfig[] 
     const url = new URL(window.location.href);
     copyTextToClipboard(url.href)
       .then(() => {
-        setToast({
+        return setToast({
           type: "success",
           title: t("power_k.contextual_actions.work_item.copy_url_toast_success"),
         });
@@ -226,15 +227,31 @@ export const usePowerKWorkItemContextBasedCommands = (): TPowerKCommandConfig[] 
       icon: PriorityOutline,
       group: "contextual",
       contextType: "work-item",
-      type: "change-page",
-      page: "update-work-item-priority",
-      onSelect: (data) => {
-        const priority = data as TIssuePriorities;
-        if (entityDetails?.priority === priority) return;
-        handleUpdateEntity({
-          priority,
-        });
-      },
+      ...(projectDetails?.priority_mode === "atpp"
+        ? {
+            type: "action" as const,
+            action: () => {
+              if (workspaceSlug && entityDetails?.project_id)
+                openAtpp({
+                  workspaceSlug: String(workspaceSlug),
+                  projectId: entityDetails.project_id,
+                  issueId: entityDetails.id,
+                  minimum: entityDetails.atpp?.revision,
+                  policyRevision: entityDetails.policy_revision,
+                });
+            },
+          }
+        : {
+            type: "change-page" as const,
+            page: "update-work-item-priority" as const,
+            onSelect: (data: unknown) => {
+              const priority = data as TIssuePriorities;
+              if (entityDetails?.priority === priority) return;
+              handleUpdateEntity({
+                priority,
+              });
+            },
+          }),
       shortcut: "p",
       isEnabled: () => isEditingAllowed,
       isVisible: () => isEditingAllowed,

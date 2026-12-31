@@ -4,6 +4,7 @@
  * See the LICENSE file for details.
  */
 
+import type { TAtppAssessment } from "../atpp";
 import type { TIssuePriorities } from "../issues";
 import type { TStateGroups } from "../state";
 import type { TIssuePublicComment } from "./activity/issue_comment";
@@ -50,6 +51,9 @@ export type TBaseIssue = {
 
   state_id: string | null;
   priority: TIssuePriorities | null;
+  atpp?: TAtppAssessment | null;
+  policy_revision?: number;
+  state_revision?: number;
   label_ids: string[];
   assignee_ids: string[];
   estimate_point: string | null;

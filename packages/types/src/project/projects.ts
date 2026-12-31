@@ -4,6 +4,7 @@
  * See the LICENSE file for details.
  */
 
+import type { TAtppContract } from "../atpp";
 import type { TLogoProps } from "../common";
 import type { TUserPermissions } from "../enums";
 import type { TStateGroups } from "../state";
@@ -17,6 +18,8 @@ export enum EUserProjectRoles {
 }
 
 export interface IPartialProject {
+  priority_mode?: "standard" | "atpp";
+  atpp_contract?: TAtppContract;
   id: string;
   name: string;
   identifier: string;

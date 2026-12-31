@@ -5,6 +5,7 @@
  */
 
 import { API_BASE_URL } from "@plane/constants";
+import { ATPP_READ } from "@plane/services";
 import type {
   GithubRepositoriesResponse,
   IProjectUserPropertiesResponse,
@@ -45,7 +46,7 @@ export class ProjectService extends APIService {
   }
 
   async getProjectsLite(workspaceSlug: string): Promise<TPartialProject[]> {
-    return this.get(`/api/workspaces/${workspaceSlug}/projects/`)
+    return this.get(`/api/workspaces/${workspaceSlug}/projects/`, { headers: { "Plane-Read": ATPP_READ } })
       .then((response) => response?.data)
       .catch((error) => {
         throw error?.response?.data;
@@ -53,7 +54,7 @@ export class ProjectService extends APIService {
   }
 
   async getProjects(workspaceSlug: string): Promise<TProject[]> {
-    return this.get(`/api/workspaces/${workspaceSlug}/projects/details/`)
+    return this.get(`/api/workspaces/${workspaceSlug}/projects/details/`, { headers: { "Plane-Read": ATPP_READ } })
       .then((response) => response?.data)
       .catch((error) => {
         throw error?.response?.data;
@@ -61,7 +62,7 @@ export class ProjectService extends APIService {
   }
 
   async getProject(workspaceSlug: string, projectId: string): Promise<TProject> {
-    return this.get(`/api/workspaces/${workspaceSlug}/projects/${projectId}/`)
+    return this.get(`/api/workspaces/${workspaceSlug}/projects/${projectId}/`, { headers: { "Plane-Read": ATPP_READ } })
       .then((response) => response?.data)
       .catch((error) => {
         throw error?.response;

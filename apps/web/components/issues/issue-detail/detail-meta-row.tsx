@@ -11,6 +11,7 @@ import { DateSelect } from "@plane/blocks/property-select";
 import { useTranslation } from "@plane/i18n";
 import { getDate, getIssueDueDateClassName, renderFormattedPayloadDate } from "@plane/utils";
 // components
+import { AtppBadge } from "@/components/atpp/common";
 import { MemberSelect } from "@/components/dropdowns/member/member-select";
 import { PrioritySelect } from "@/components/dropdowns/priority/priority-select";
 import { StateSelect } from "@/components/dropdowns/state/state-select";
@@ -72,15 +73,17 @@ export const IssueDetailMetaRow = observer(function IssueDetailMetaRow(props: Pr
         <PropertyDivider />
 
         <div className="flex w-full items-center px-1">
-          <PrioritySelect
-            testId="work-item-priority-select"
-            value={issue.priority}
-            onChange={(val) => issueOperations.update(workspaceSlug, projectId, issueId, { priority: val })}
-            disabled={disabled}
-            className="w-full"
-            variant="select-ghost-lg"
-            tooltip
-          />
+          <AtppBadge issue={issue}>
+            <PrioritySelect
+              testId="work-item-priority-select"
+              value={issue.priority}
+              onChange={(val) => issueOperations.update(workspaceSlug, projectId, issueId, { priority: val })}
+              disabled={disabled}
+              className="w-full"
+              variant="select-ghost-lg"
+              tooltip
+            />
+          </AtppBadge>
         </div>
 
         <PropertyDivider />

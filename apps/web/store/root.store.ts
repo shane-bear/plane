@@ -106,7 +106,7 @@ export class CoreRootStore {
 
   constructor() {
     this.router = new RouterStore();
-    this.commandPalette = new CommandPaletteStore();
+    this.commandPalette = new CommandPaletteStore(() => this.powerK.isShortcutsListModalOpen);
     this.instance = new InstanceStore();
     this.user = new UserStore(this);
     this.theme = new ThemeStore();
@@ -142,7 +142,7 @@ export class CoreRootStore {
     localStorage.setItem("theme", "system");
     void setLanguage(FALLBACK_LANGUAGE);
     this.router = new RouterStore();
-    this.commandPalette = new CommandPaletteStore();
+    this.commandPalette = new CommandPaletteStore(() => this.powerK.isShortcutsListModalOpen);
     this.instance = new InstanceStore();
     this.user = new UserStore(this);
     this.workspaceRoot = new WorkspaceRootStore(this);

@@ -23,6 +23,7 @@ import { ControlLink } from "@plane/blocks/layout";
 import { DropIndicator } from "@plane/blocks/common";
 import { cn, generateWorkItemLink } from "@plane/utils";
 // components
+import { AtppBadge } from "@/components/atpp/common";
 import RenderIfVisible from "@/components/core/render-if-visible-HOC";
 import { HIGHLIGHT_CLASS, getIssueBlockId } from "@/components/issues/issue-layouts/utils";
 import { IssueIdentifier } from "@/components/issues/issue-detail/issue-identifier";
@@ -124,6 +125,7 @@ const KanbanIssueDetailsBlock = observer(function KanbanIssueDetailsBlock(props:
         </div>
       </div>
 
+      <AtppBadge issue={issue} />
       <Tooltip label={issue.name} layout="stacked" disabled={isMobile}>
         <div className="w-full text-body-sm-medium break-words text-primary">
           <span>{issue.name}</span>

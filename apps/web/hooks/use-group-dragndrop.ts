@@ -11,6 +11,8 @@ import type { EIssuesStoreType, TIssue, TIssueGroupByOptions, TIssueOrderByOptio
 import type { GroupDropLocation } from "@/components/issues/issue-layouts/utils";
 import { handleGroupDragDrop } from "@/components/issues/issue-layouts/utils";
 import { ISSUE_FILTER_DEFAULT_DATA } from "@/store/issue/helpers/base-issues.store";
+import { openAtpp } from "@/components/atpp/events";
+import { useProject } from "./store/use-project";
 import { useIssueDetail } from "./store/use-issue-detail";
 import { useIssues } from "./store/use-issues";
 import { useIssuesActions } from "./use-issues-actions";
@@ -35,6 +37,7 @@ export const useGroupIssuesDragNDrop = (
   subGroupBy?: TIssueGroupByOptions
 ) => {
   const { workspaceSlug } = useParams();
+  const { getProjectById } = useProject();
 
   const {
     issue: { getIssueById },
@@ -67,6 +70,28 @@ export const useGroupIssuesDragNDrop = (
       title: "Error!",
       message: "Error while updating work item",
     };
+    if (getProjectById(projectId)?.priority_mode === "atpp") {
+      const issue = getIssueById(issueId);
+      if (!workspaceSlug || !issue || issue.project_id !== projectId) return;
+      // Intercept before module/cycle side effects and before reordering.
+      if ("priority" in data) {
+        openAtpp({
+          workspaceSlug: String(workspaceSlug),
+          projectId,
+          issueId,
+          minimum: issue.atpp?.revision,
+          policyRevision: issue.policy_revision,
+        });
+        return;
+      }
+      if (
+        "state_id" in data &&
+        Object.keys(data).some((key) => !["state_id", "id", "project_id", "sort_order"].includes(key))
+      ) {
+        setToast(errorToastProps);
+        return;
+      }
+    }
     const moduleKey = ISSUE_FILTER_DEFAULT_DATA["module"];
     const cycleKey = ISSUE_FILTER_DEFAULT_DATA["cycle"];
 
@@ -95,7 +120,7 @@ export const useGroupIssuesDragNDrop = (
       delete data[moduleKey];
     }
 
-    updateIssue && updateIssue(projectId, issueId, data).catch(() => setToast(errorToastProps));
+    if (updateIssue) updateIssue(projectId, issueId, data).catch(() => setToast(errorToastProps));
   };
 
   const handleOnDrop = async (source: GroupDropLocation, destination: GroupDropLocation) => {
