@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "studio-atpp"
+version = "1.0.0"
+description = "Plane contract 1 personal client and shared studio skill"
+requires-python = ">=3.11"
+license = {text = "AGPL-3.0-only"}
+
+[project.scripts]
+plane = "studio_atpp.cli:main"
+
+[tool.setuptools]
+packages = ["studio_atpp"]
+
+[tool.setuptools.package-data]
+studio_atpp = ["SKILL.md", "profiles/*.json"]

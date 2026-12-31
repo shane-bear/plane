@@ -1,0 +1,17 @@
+{
+  "profile_schema": 1,
+  "client_contract": 1,
+  "instance_ref": "studio-test",
+  "workspace": "sandbox",
+  "project_id": "10000000-0000-4000-8000-000000000002",
+  "identifier": "REEF",
+  "external_source": "reef-tracker",
+  "phase_source": "production-board",
+  "states": {
+    "initial": { "name": "Intake", "group": "backlog" },
+    "in_progress": { "name": "Testing", "group": "started" },
+    "done": { "name": "Released", "group": "completed" }
+  },
+  "task_subtypes": ["level-design"],
+  "ideas": false
+}
