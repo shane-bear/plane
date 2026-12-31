@@ -24,7 +24,7 @@ def _scopes(project: Project, wanted: list[str]) -> Q:
             matches |= Q(assessment__kind="bug", assessment__direct_requirement=direct, assessment__code__in=codes)
     if "Task" in wanted:
         matches |= Q(assessment__kind="task")
-    return Q(assessment__review_required=False) & matches
+    return Q(assessment__review_required=False, assessment__rules_version=project.rules_version) & matches
 
 
 def _schedule(project: Project) -> Case:
@@ -38,6 +38,7 @@ def _schedule(project: Project) -> Case:
     )
     return Case(
         When(assessment__isnull=True, then=Value("5")),
+        When(~Q(assessment__rules_version=project.rules_version), then=Value("7")),
         When(assessment__review_required=True, then=Value("6")),
         When(assessment__status="needs_evidence", then=Value("2")),
         When(assessment__status="pending", then=Value("3")),
@@ -100,7 +101,11 @@ def filtered(rows: QuerySet, query: Selection, project: Project) -> QuerySet:
         assignments = _assignments(project).filter(issue_id=OuterRef("pk"), assignee_id__in=values["assignee"])
         rows = rows.filter(Exists(assignments))
     if codes := query.filters.get("atpp_code"):
-        rows = rows.filter(assessment__review_required=False, assessment__code__in=codes)
+        rows = rows.filter(
+            assessment__review_required=False,
+            assessment__rules_version=project.rules_version,
+            assessment__code__in=codes,
+        )
     if kinds := query.filters.get("atpp_kind"):
         rows = rows.filter(assessment__kind__in=kinds)
     if scopes := query.filters.get("atpp_scope"):

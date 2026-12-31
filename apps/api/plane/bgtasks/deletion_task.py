@@ -129,6 +129,7 @@ def hard_delete():
         State,
         IssueActivity,
         IssueComment,
+        Description,
         IssueLink,
         IssueReaction,
         UserFavorite,
@@ -139,11 +140,21 @@ def hard_delete():
     )
 
     days = settings.HARD_DELETE_AFTER_DAYS
-    # check delete workspace
-    _ = Workspace.all_objects.filter(deleted_at__lt=timezone.now() - timezone.timedelta(days=days)).delete()
+    expired = timezone.now() - timezone.timedelta(days=days)
 
-    # check delete project
-    _ = Project.all_objects.filter(deleted_at__lt=timezone.now() - timezone.timedelta(days=days)).delete()
+    # A cascade bypasses the child querysets below. Keep the same reservations
+    # at both parent levels, including when every child is already soft-deleted.
+    receipts = IssueComment.all_objects.filter(atpp_binding__isnull=False).values("issue_id")
+    retained_issues = Issue.all_objects.filter(
+        models.Q(external_id__isnull=False) | models.Q(assessment__isnull=False) | models.Q(pk__in=receipts)
+    )
+    retained_projects = Project.all_objects.filter(
+        models.Q(policy_events__isnull=False) | models.Q(pk__in=retained_issues.values("project_id"))
+    )
+    Workspace.all_objects.filter(deleted_at__lt=expired).exclude(
+        pk__in=retained_projects.values("workspace_id")
+    ).delete()
+    Project.all_objects.filter(deleted_at__lt=expired).exclude(pk__in=retained_projects.values("pk")).delete()
 
     # check delete cycle
     _ = Cycle.all_objects.filter(deleted_at__lt=timezone.now() - timezone.timedelta(days=days)).delete()
@@ -151,20 +162,10 @@ def hard_delete():
     # check delete module
     _ = Module.all_objects.filter(deleted_at__lt=timezone.now() - timezone.timedelta(days=days)).delete()
 
-    # Never recycle external identities, operation receipts or assessed items
-    # via a time-based purge. A parent can own such a reservation indirectly.
-    expired = timezone.now() - timezone.timedelta(days=days)
-    _ = (
-        Issue.all_objects.filter(
-            deleted_at__lt=expired,
-            assessment__isnull=True,
-            external_id__isnull=True,
-            issue_comments__atpp_binding__isnull=True,
-            parent_issue__isnull=True,
-        )
-        .exclude(pk__in=IssueComment.all_objects.filter(atpp_binding__isnull=False).values("issue_id"))
-        .delete()
-    )
+    # A parent issue can own a reservation indirectly through a child.
+    Issue.all_objects.filter(deleted_at__lt=expired, parent_issue__isnull=True).exclude(
+        pk__in=retained_issues.values("pk")
+    ).delete()
 
     # check delete page
     _ = Page.all_objects.filter(deleted_at__lt=timezone.now() - timezone.timedelta(days=days)).delete()
@@ -181,6 +182,10 @@ def hard_delete():
     _ = IssueActivity.all_objects.filter(deleted_at__lt=timezone.now() - timezone.timedelta(days=days)).delete()
 
     _ = IssueComment.all_objects.filter(deleted_at__lt=expired, atpp_binding__isnull=True).delete()
+    # The one-to-one points from comment to description with CASCADE.
+    Description.all_objects.filter(
+        deleted_at__lt=expired, issue_comment_description__atpp_binding__isnull=True
+    ).delete()
 
     _ = IssueLink.all_objects.filter(deleted_at__lt=timezone.now() - timezone.timedelta(days=days)).delete()
 
@@ -203,7 +208,7 @@ def hard_delete():
     # Iterate through all models
     for model in all_models:
         # Check if the model has a 'deleted_at' field
-        if model not in (Issue, State, IssueComment) and hasattr(model, "deleted_at"):
+        if model not in (Workspace, Project, Issue, State, IssueComment, Description) and hasattr(model, "deleted_at"):
             # Get all instances where 'deleted_at' is greater than 30 days ago
             _ = model.all_objects.filter(deleted_at__lt=timezone.now() - timezone.timedelta(days=days)).delete()
 
