@@ -182,8 +182,19 @@ export class AtppClient {
           positive(a.revision) &&
           ["bug", "task", "idea"].includes(a.kind) &&
           typeof a.rules_version === "string" &&
+          a.rules_version.trim() &&
           typeof a.direct_requirement === "boolean"
       );
+      if (a.rules_version !== policy.atpp_contract.rules_version) {
+        // The wire envelope is still required, but another scale's codes
+        // and eligibility cannot be interpreted using the current matrix.
+        requireMatch(
+          (a.scope === null || typeof a.scope === "string") &&
+            (((a.status === "rated" || a.status === "needs_evidence") && typeof a.code === "string" && a.code.trim()) ||
+              ((a.status === "pending" || a.status === "review_required") && a.code === null && a.scope === null))
+        );
+        return item;
+      }
       requireMatch(
         (a.status === "rated" &&
           !!a.code &&
@@ -299,10 +310,6 @@ export class AtppClient {
       "-created_at,-id",
       (row, prev) => {
         this.validateItem(policy, row);
-        requireMatch(
-          row.atpp === null || row.atpp.rules_version === policy.atpp_contract.rules_version,
-          "unsupported_contract"
-        );
         if (prev) {
           const before = timestamp(prev.created_at),
             after = timestamp(row.created_at);
@@ -355,6 +362,7 @@ export class AtppClient {
   }
   async regrade(policy: TAtppPolicy, item: TAtppItem, input: TAtppInputs, reason: string, confirm: boolean) {
     this.validateItem(policy, item);
+    requireMatch(!item.atpp || item.atpp.rules_version === policy.atpp_contract.rules_version, "unsupported_contract");
     const latest = await this.authorize(policy, "regrade");
     requireMatch(input.kind !== "idea" || canAtpp(latest, "idea"), "unsupported_contract");
     requireMatch(confirm === (item.atpp?.status === "review_required"), "review_required");

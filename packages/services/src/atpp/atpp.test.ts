@@ -19,6 +19,12 @@ it("accepts ordinary legacy cards but requires a primary echo on native grouped 
   expect(() => checkAtppProjection([{ id: "legacy", description_json: { atpp: "title" } }], undefined)).not.toThrow();
 });
 
+it("requires primary confirmation for cold relation groups, including unclassified targets", () => {
+  const relations = { blocking: [{ id: "cold", atpp: null, state_revision: 1, policy_revision: 2 }], duplicate: [] };
+  expect(() => checkAtppProjection(relations, undefined)).toThrow("unsupported_contract");
+  expect(() => checkAtppProjection(relations, ATPP_READ)).not.toThrow();
+});
+
 const project = "10000000-0000-4000-8000-000000000001";
 const state = "20000000-0000-4000-8000-000000000001";
 const policy: TAtppPolicy = {
@@ -249,6 +255,34 @@ describe("ATPP session boundary", () => {
     await expect(client.detail(policy, item.id)).rejects.toThrow("projection_incomplete");
     await expect(client.detail(policy, item.id)).rejects.toThrow("projection_incomplete");
   });
+  it("keeps a historical scale readable without ranking it, dropping later pages or allowing regrade", async () => {
+    const old: TAtppItem = {
+      ...item,
+      id: "z",
+      atpp: { ...grade, rules_version: "ATPP-1.0", code: "ATPP-01", scope: null },
+    };
+    const admitted: TAtppItem = { ...item, atpp: { ...grade, scope: "Direct", direct_requirement: true } };
+    const fetcher = route(
+      json({ ...page, results: [old], next_cursor: "signed", next_page_results: true }),
+      json({ ...page, results: [admitted] }),
+      json(old)
+    );
+    const rows = await client.items(policy);
+    expect(rows).toEqual([old, admitted]);
+    expect(rows.toSorted(compareAtppItems)).toEqual([admitted, old]);
+    expect(atppQueue(old.atpp)).toBe("unsupported");
+    expect(atppQueue({ ...grade, rules_version: "ATPP-1.0", scope: "InPhase" })).toBe("unsupported");
+    expect((await client.detail(policy, old.id)).atpp?.rules_version).toBe("ATPP-1.0");
+    await expect(client.regrade(policy, old, bug, "change", false)).rejects.toThrow("unsupported_contract");
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+  it.each([{ rules_version: " " }, { revision: 0 }, { code: undefined }, { scope: undefined }])(
+    "rejects malformed historical data %j",
+    async (change) => {
+      route(json({ ...page, results: [{ ...item, atpp: { ...grade, rules_version: "ATPP-1.0", ...change } }] }));
+      await expect(client.items(policy)).rejects.toThrow("projection_incomplete");
+    }
+  );
   it("retains filters across pages and distinguishes submillisecond creation times", async () => {
     const echo = {
       ...page,
