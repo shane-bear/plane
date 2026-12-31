@@ -1,0 +1,471 @@
+{
+  "scope": "Synthetic test data only. One clean R3 pilot, both browser directions. New CLI process per read. Private binding, session and grants omitted. The conflict probe changes RIDE-2 again after its initial verification.",
+  "inputs": {
+    "add": {
+      "name": "Boarding blocks main route",
+      "external_id": "boarding:default-path",
+      "atpp": {
+        "kind": "bug",
+        "severity": "S1",
+        "probability": "P2",
+        "evidence": "run:synthetic-A",
+        "tr": {
+          "untested": true
+        }
+      }
+    },
+    "signal": {
+      "atpp": {
+        "probability": "P1",
+        "evidence": "run:repeated-signal",
+        "change_reason": "Appears on all paths"
+      }
+    },
+    "reef": {
+      "name": "Reef render",
+      "external_id": "reef:render",
+      "atpp": {
+        "kind": "bug",
+        "severity": "S1",
+        "probability": "P2",
+        "evidence": "run:reef",
+        "tr": {
+          "untested": true
+        }
+      }
+    }
+  },
+  "client": {
+    "add-RIDE-add-result": {
+      "operation": "add",
+      "action": "created",
+      "write_effect": "confirmed",
+      "policy_revision": 6,
+      "row": {
+        "id": "40e463e0-2ae0-43ab-88a1-88d6b185e829",
+        "identifier": "RIDE-1",
+        "project": "10000000-0000-4000-8000-000000000001",
+        "external_source": "ride-tracker",
+        "external_id": "boarding:default-path",
+        "state": "30bb00a3-b3d7-42c7-9ced-b87011c7808b",
+        "state_revision": 1,
+        "priority": "high",
+        "assessment": {
+          "source": "native",
+          "code": "ATPP-04",
+          "scope": "OutOfPhase",
+          "revision": 1
+        }
+      }
+    },
+    "read-show": {
+      "operation": "show",
+      "write_effect": "none",
+      "policy_revision": 6,
+      "row": {
+        "id": "40e463e0-2ae0-43ab-88a1-88d6b185e829",
+        "identifier": "RIDE-1",
+        "project": "10000000-0000-4000-8000-000000000001",
+        "external_source": "ride-tracker",
+        "external_id": "boarding:default-path",
+        "state": "30bb00a3-b3d7-42c7-9ced-b87011c7808b",
+        "state_revision": 1,
+        "priority": "high",
+        "assessment": {
+          "source": "native",
+          "code": "ATPP-02",
+          "scope": "InPhase",
+          "revision": 2
+        }
+      }
+    },
+    "read-lookup": {
+      "operation": "lookup",
+      "write_effect": "none",
+      "policy_revision": 6,
+      "row": {
+        "id": "40e463e0-2ae0-43ab-88a1-88d6b185e829",
+        "identifier": "RIDE-1",
+        "project": "10000000-0000-4000-8000-000000000001",
+        "external_source": "ride-tracker",
+        "external_id": "boarding:default-path",
+        "state": "30bb00a3-b3d7-42c7-9ced-b87011c7808b",
+        "state_revision": 1,
+        "priority": "high",
+        "assessment": {
+          "source": "native",
+          "code": "ATPP-02",
+          "scope": "InPhase",
+          "revision": 2
+        }
+      }
+    },
+    "read-list": {
+      "operation": "list",
+      "write_effect": "none",
+      "complete": true,
+      "policy_revision": 6,
+      "row": {
+        "id": "40e463e0-2ae0-43ab-88a1-88d6b185e829",
+        "identifier": "RIDE-1",
+        "project": "10000000-0000-4000-8000-000000000001",
+        "external_source": "ride-tracker",
+        "external_id": "boarding:default-path",
+        "state": "30bb00a3-b3d7-42c7-9ced-b87011c7808b",
+        "state_revision": 1,
+        "priority": "high",
+        "assessment": {
+          "source": "native",
+          "code": "ATPP-02",
+          "scope": "InPhase",
+          "revision": 2
+        }
+      }
+    },
+    "read-search": {
+      "operation": "search",
+      "write_effect": "none",
+      "complete": true,
+      "policy_revision": 6,
+      "row": {
+        "id": "40e463e0-2ae0-43ab-88a1-88d6b185e829",
+        "identifier": "RIDE-1",
+        "project": "10000000-0000-4000-8000-000000000001",
+        "external_source": "ride-tracker",
+        "external_id": "boarding:default-path",
+        "state": "30bb00a3-b3d7-42c7-9ced-b87011c7808b",
+        "state_revision": 1,
+        "priority": "high",
+        "assessment": {
+          "source": "native",
+          "code": "ATPP-02",
+          "scope": "InPhase",
+          "revision": 2
+        }
+      }
+    },
+    "signal-RIDE-regrade-plan": {
+      "operation": "regrade",
+      "action": "preview",
+      "write_effect": "none",
+      "policy_revision": 6,
+      "row": {
+        "id": "c6651910-02c3-499f-af0e-8c37585f994c",
+        "identifier": "RIDE-2",
+        "project": "10000000-0000-4000-8000-000000000001",
+        "external_source": null,
+        "external_id": null,
+        "state": "30bb00a3-b3d7-42c7-9ced-b87011c7808b",
+        "state_revision": 1,
+        "priority": "medium",
+        "assessment": {
+          "source": "native",
+          "code": "ATPP-05",
+          "scope": "OutOfPhase",
+          "revision": 1
+        }
+      }
+    },
+    "signal-RIDE-regrade-result": {
+      "operation": "regrade",
+      "action": "updated",
+      "write_effect": "confirmed",
+      "policy_revision": 6,
+      "row": {
+        "id": "c6651910-02c3-499f-af0e-8c37585f994c",
+        "identifier": "RIDE-2",
+        "project": "10000000-0000-4000-8000-000000000001",
+        "external_source": null,
+        "external_id": null,
+        "state": "30bb00a3-b3d7-42c7-9ced-b87011c7808b",
+        "state_revision": 1,
+        "priority": "high",
+        "assessment": {
+          "source": "native",
+          "code": "ATPP-03",
+          "scope": "InPhase",
+          "revision": 2
+        }
+      }
+    },
+    "standard-cli": {
+      "operation": "show",
+      "write_effect": "none",
+      "policy_revision": 7,
+      "row": {
+        "id": "40e463e0-2ae0-43ab-88a1-88d6b185e829",
+        "identifier": "RIDE-1",
+        "project": "10000000-0000-4000-8000-000000000001",
+        "external_source": "ride-tracker",
+        "external_id": "boarding:default-path",
+        "state": "30bb00a3-b3d7-42c7-9ced-b87011c7808b",
+        "state_revision": 1,
+        "priority": "high",
+        "assessment": {
+          "source": "standard",
+          "code": null,
+          "scope": null,
+          "revision": null
+        }
+      }
+    },
+    "restored-cli": {
+      "operation": "show",
+      "write_effect": "none",
+      "policy_revision": 8,
+      "row": {
+        "id": "40e463e0-2ae0-43ab-88a1-88d6b185e829",
+        "identifier": "RIDE-1",
+        "project": "10000000-0000-4000-8000-000000000001",
+        "external_source": "ride-tracker",
+        "external_id": "boarding:default-path",
+        "state": "30bb00a3-b3d7-42c7-9ced-b87011c7808b",
+        "state_revision": 1,
+        "priority": "high",
+        "assessment": {
+          "source": "native",
+          "code": "ATPP-02",
+          "scope": "InPhase",
+          "revision": 2
+        }
+      }
+    },
+    "reef-REEF-add-result": {
+      "operation": "add",
+      "action": "created",
+      "write_effect": "confirmed",
+      "policy_revision": 5,
+      "row": {
+        "id": "d39e3d85-f7b7-4e30-ab49-93d0fd30dd44",
+        "identifier": "REEF-1",
+        "project": "10000000-0000-4000-8000-000000000002",
+        "external_source": "reef-tracker",
+        "external_id": "reef:render",
+        "state": "41f99196-950f-49f8-a3e5-a7f0bf6fc8af",
+        "state_revision": 1,
+        "priority": "high",
+        "assessment": {
+          "source": "native",
+          "code": "ATPP-04",
+          "scope": "InPhase",
+          "revision": 1
+        }
+      }
+    }
+  },
+  "flat": {
+    "atpp": "02",
+    "comments": [],
+    "description": "",
+    "external_id": "boarding:default-path",
+    "external_source": "ride-tracker",
+    "group": "backlog",
+    "item": "RIDE-1",
+    "kind": "bug",
+    "state": "Backlog",
+    "title": "Boarding blocks main route"
+  },
+  "database_and_api_aliases": [
+    {
+      "id": "40e463e0-2ae0-43ab-88a1-88d6b185e829",
+      "mode": "atpp",
+      "policy": 6,
+      "grade": "ATPP-02",
+      "revision": 2,
+      "state_revision": 1,
+      "band": "high",
+      "history": ["ATPP-04", "ATPP-02"],
+      "issues": "ATPP-02",
+      "work-items": "ATPP-02"
+    },
+    {
+      "id": "40e463e0-2ae0-43ab-88a1-88d6b185e829",
+      "mode": "standard",
+      "policy": 7,
+      "grade": "ATPP-02",
+      "revision": 2,
+      "state_revision": 1,
+      "band": "high",
+      "history": ["ATPP-04", "ATPP-02"],
+      "issues": "omitted",
+      "work-items": "omitted"
+    },
+    {
+      "id": "40e463e0-2ae0-43ab-88a1-88d6b185e829",
+      "mode": "atpp",
+      "policy": 8,
+      "grade": "ATPP-02",
+      "revision": 2,
+      "state_revision": 1,
+      "band": "high",
+      "history": ["ATPP-04", "ATPP-02"],
+      "issues": "ATPP-02",
+      "work-items": "ATPP-02"
+    }
+  ],
+  "browser": {
+    "quickcreate": [
+      "created 201 41ca0f35-e066-407f-a1c2-497b0933789f none null",
+      "PASS quick from Urgent unclassified"
+    ],
+    "copy3": ["created 201 0ecfbfba-63f9-4272-9cf0-6e238a428114 none null", "PASS unclassified duplicate"],
+    "mixed": ["PASS mixed ATPP/Standard"],
+    "views": ["PASS reload + keyless + cancel + keyboard + saved views + switch"],
+    "full": ["PASS shortcut opens native editor"],
+    "drag": ["PASS priority drag opens editor, cancel snaps back"],
+    "sheet": ["PASS table keyboard"],
+    "conflict": ["PASS stale rev 2 got 409, retained draft and loaded rev 3"],
+    "zh": ["PASS zh-CN queue and keyboard history"],
+    "ordinary": ["PASS Standard no badges"]
+  },
+  "read_replica": [
+    {
+      "ordinary": "standard",
+      "primary": "atpp",
+      "policy": 8
+    },
+    {
+      "op": "add",
+      "dispatch": [["POST", "work-items", 201]],
+      "id": "baebd97c-b409-4bbd-8c1e-37f7649e0331",
+      "grade": "ATPP-04",
+      "revision": 1,
+      "receipt": "unknown",
+      "recovery": "unknown",
+      "reads": 39
+    },
+    {
+      "op": "regrade",
+      "dispatch": [["PATCH", "baebd97c-b409-4bbd-8c1e-37f7649e0331", 200]],
+      "id": "baebd97c-b409-4bbd-8c1e-37f7649e0331",
+      "grade": "ATPP-02",
+      "revision": 2,
+      "receipt": "unknown",
+      "recovery": "unknown",
+      "reads": 29
+    }
+  ],
+  "timeline_control": [
+    "old issue-comment 404",
+    "old issue-properties 404",
+    "new issue-comment 404",
+    "new issue-properties 404",
+    "native 1 issues [(2, 'ATPP-02'), (1, 'ATPP-04')]",
+    "native 1 work-items [(2, 'ATPP-02'), (1, 'ATPP-04')]",
+    "native 2 issues [(3, 'ATPP-03'), (2, 'ATPP-03'), (1, 'ATPP-05')]",
+    "native 2 work-items [(3, 'ATPP-03'), (2, 'ATPP-03'), (1, 'ATPP-05')]"
+  ],
+  "routes": ["old 12 checked", "new 12 checked"],
+  "migration_0128_to_0129": {
+    "unchanged": {
+      "Issue": [
+        {
+          "id": "36dfaf36-1e99-4c9c-891d-526b1de73d21",
+          "project_id": "8e370505-d19b-4c17-8c28-e650edf670fa",
+          "sequence_id": 1,
+          "state_id": "320d14da-8063-444b-a3ce-c3dc2b968ef8",
+          "priority": "urgent",
+          "created_by": "27082019-79db-444b-9a50-c6f0459bc90d",
+          "deleted_at": null,
+          "archived_at": null,
+          "is_draft": false
+        },
+        {
+          "id": "43d385f6-fb82-4c41-8acf-88a02d561911",
+          "project_id": "8e370505-d19b-4c17-8c28-e650edf670fa",
+          "sequence_id": 3,
+          "state_id": "320d14da-8063-444b-a3ce-c3dc2b968ef8",
+          "priority": "medium",
+          "created_by": "27082019-79db-444b-9a50-c6f0459bc90d",
+          "deleted_at": null,
+          "archived_at": null,
+          "is_draft": false
+        },
+        {
+          "id": "844cd30a-af28-4f48-b46a-81bc6b692c99",
+          "project_id": "8e370505-d19b-4c17-8c28-e650edf670fa",
+          "sequence_id": 2,
+          "state_id": "320d14da-8063-444b-a3ce-c3dc2b968ef8",
+          "priority": "high",
+          "created_by": "27082019-79db-444b-9a50-c6f0459bc90d",
+          "deleted_at": null,
+          "archived_at": null,
+          "is_draft": false
+        },
+        {
+          "id": "b7fcb038-e30a-4c82-bbe4-681ea4df2c68",
+          "project_id": "8e370505-d19b-4c17-8c28-e650edf670fa",
+          "sequence_id": 4,
+          "state_id": "320d14da-8063-444b-a3ce-c3dc2b968ef8",
+          "priority": "low",
+          "created_by": "27082019-79db-444b-9a50-c6f0459bc90d",
+          "deleted_at": null,
+          "archived_at": null,
+          "is_draft": false
+        },
+        {
+          "id": "c8ce3bb4-8e05-4860-b502-c22d0671d8a2",
+          "project_id": "8e370505-d19b-4c17-8c28-e650edf670fa",
+          "sequence_id": 5,
+          "state_id": "320d14da-8063-444b-a3ce-c3dc2b968ef8",
+          "priority": "none",
+          "created_by": "27082019-79db-444b-9a50-c6f0459bc90d",
+          "deleted_at": null,
+          "archived_at": null,
+          "is_draft": false
+        }
+      ],
+      "IssueActivity": [
+        {
+          "id": "132a3c1a-50b4-4c38-ad58-3d6d495233c4",
+          "issue_id": "36dfaf36-1e99-4c9c-891d-526b1de73d21",
+          "actor_id": "27082019-79db-444b-9a50-c6f0459bc90d",
+          "field": "priority",
+          "new_value": "urgent"
+        },
+        {
+          "id": "186afb85-a0fd-4729-88a1-24cfbb8601ca",
+          "issue_id": "b7fcb038-e30a-4c82-bbe4-681ea4df2c68",
+          "actor_id": "27082019-79db-444b-9a50-c6f0459bc90d",
+          "field": "priority",
+          "new_value": "low"
+        },
+        {
+          "id": "b881cabe-0c0f-4da9-ab72-93aa62b44914",
+          "issue_id": "844cd30a-af28-4f48-b46a-81bc6b692c99",
+          "actor_id": "27082019-79db-444b-9a50-c6f0459bc90d",
+          "field": "priority",
+          "new_value": "high"
+        },
+        {
+          "id": "c657b50a-e39f-4ac0-bfc3-046906659d43",
+          "issue_id": "43d385f6-fb82-4c41-8acf-88a02d561911",
+          "actor_id": "27082019-79db-444b-9a50-c6f0459bc90d",
+          "field": "priority",
+          "new_value": "medium"
+        },
+        {
+          "id": "d0338110-d61f-4335-9c58-79d503c2d70f",
+          "issue_id": "c8ce3bb4-8e05-4860-b502-c22d0671d8a2",
+          "actor_id": "27082019-79db-444b-9a50-c6f0459bc90d",
+          "field": "priority",
+          "new_value": "none"
+        }
+      ],
+      "ProjectMember": [
+        {
+          "id": "415c4516-587e-4004-ae4d-16ab01cf6bec",
+          "member_id": "27082019-79db-444b-9a50-c6f0459bc90d",
+          "role": 20,
+          "is_active": true
+        }
+      ]
+    },
+    "order_ids_identical": [
+      "issues priority 5 ['urgent', 'high', 'medium', 'low', 'none'] ['36dfaf36-1e99-4c9c-891d-526b1de73d21', '844cd30a-af28-4f48-b46a-81bc6b692c99', '43d385f6-fb82-4c41-8acf-88a02d561911', 'b7fcb038-e30a-4c82-bbe4-681ea4df2c68', 'c8ce3bb4-8e05-4860-b502-c22d0671d8a2']",
+      "issues -priority 5 ['none', 'low', 'medium', 'high', 'urgent'] ['c8ce3bb4-8e05-4860-b502-c22d0671d8a2', 'b7fcb038-e30a-4c82-bbe4-681ea4df2c68', '43d385f6-fb82-4c41-8acf-88a02d561911', '844cd30a-af28-4f48-b46a-81bc6b692c99', '36dfaf36-1e99-4c9c-891d-526b1de73d21']",
+      "work-items priority 5 ['urgent', 'high', 'medium', 'low', 'none'] ['36dfaf36-1e99-4c9c-891d-526b1de73d21', '844cd30a-af28-4f48-b46a-81bc6b692c99', '43d385f6-fb82-4c41-8acf-88a02d561911', 'b7fcb038-e30a-4c82-bbe4-681ea4df2c68', 'c8ce3bb4-8e05-4860-b502-c22d0671d8a2']",
+      "work-items -priority 5 ['none', 'low', 'medium', 'high', 'urgent'] ['c8ce3bb4-8e05-4860-b502-c22d0671d8a2', 'b7fcb038-e30a-4c82-bbe4-681ea4df2c68', '43d385f6-fb82-4c41-8acf-88a02d561911', '844cd30a-af28-4f48-b46a-81bc6b692c99', '36dfaf36-1e99-4c9c-891d-526b1de73d21']"
+    ]
+  }
+}

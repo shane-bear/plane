@@ -1,0 +1,648 @@
+{
+  "run": "Plane-ATPP-1/R3",
+  "scope": "Author validation on the isolated integrated revision, not approval, deployment, CI or a live game. A scenario is counted once, not once per probe; evidence can support more than one row.",
+  "frozen_inputs": "run.json#freeze",
+  "design": "https://github.com/shane-bear/plane/blob/21c85a197789e011654424fda0f6e67c926b1b7a/docs/studio-plane-atpp.md",
+  "tested_revision": "fdf8dc234c7ffe141c9009d70854fdc52966885d",
+  "counts": {
+    "A": {
+      "PASS": 20,
+      "FAIL": 0,
+      "BLOCKED": 0,
+      "UNEVALUABLE": 0,
+      "denominator": 20
+    },
+    "B": {
+      "PASS": 18,
+      "FAIL": 0,
+      "BLOCKED": 0,
+      "UNEVALUABLE": 0,
+      "denominator": 18
+    },
+    "C": {
+      "PASS": 8,
+      "FAIL": 0,
+      "BLOCKED": 0,
+      "UNEVALUABLE": 0,
+      "denominator": 8
+    }
+  },
+  "locator_convention": "Absolute URLs address the integrated source. Relative files are siblings here. See pilot.json for observed IDs and run.json for attempts, caveats, tool versions and replay steps. Browser files are recorded actions, not a self-hosting runner.",
+  "cases": [
+    {
+      "id": "A01",
+      "requirement": "Old and new Standard projects retain five bands, ordering, visibility and history across migration.",
+      "design_line": 406,
+      "result": "PASS",
+      "observed": "Same member, five issue IDs in both directions on both legacy aliases, same activities through 0128 → 0129. New Standard control has the same band order and no inferred grade. Marked stable reads are chronological, not legacy priority order.",
+      "evidence": [
+        "migration.py",
+        "standard.py",
+        "test_acceptance_delta.py#L483-L534",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L372-L379",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_reads.py#L128-L139"
+      ]
+    },
+    {
+      "id": "A02",
+      "requirement": "Only scoped administrators change mode/phase via Web or API. Stale and wrong-workspace requests fail; absent phase unfiltered, unknown rejected.",
+      "design_line": 407,
+      "result": "PASS",
+      "observed": "Session and API admin decisions persisted. Wrong scope 404, member 403, unknown phase 400, stale version 409. Null phase yielded Unfiltered.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_policy.py#L69-L102",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_policy.py#L105-L121",
+        "test_acceptance_delta.py#L41-L96",
+        "browser/policy.mjs",
+        "media/atpp-policy-Explore.webp"
+      ]
+    },
+    {
+      "id": "A03",
+      "requirement": "Exercise all twelve S/P cells, three missing-axis shapes, all eleven task numbers, phase boundaries, direct cases and malformed inputs against the table.",
+      "design_line": 408,
+      "result": "PASS",
+      "observed": "All 12 cells (including two rejections), three incomplete shapes, anchors 01–11, phase limits, direct cases and malformed shapes matched the fixed tables.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/unit/test_atpp_rules.py#L48-L59",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/unit/test_atpp_rules.py#L80-L92",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/unit/test_atpp_rules.py#L96-L105",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/unit/test_atpp_rules.py#L109-L117",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/unit/test_atpp_rules.py#L187-L188",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L50-L73"
+      ]
+    },
+    {
+      "id": "A04",
+      "requirement": "S1/P0 with and without actual smoke-block evidence; reject S2/P0 and S3/P0.",
+      "design_line": 409,
+      "result": "PASS",
+      "observed": "Only a supported S1/P0 with smoke-block account and reference produced 01. Both lower impacts at P0 and unsupported smoke claims were refused.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/unit/test_atpp_rules.py#L48-L59",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/unit/test_atpp_rules.py#L73-L74",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L395-L414"
+      ]
+    },
+    {
+      "id": "A05",
+      "requirement": "Conditional 10/10 and untested TR never imply exposure. Missing axes preserve facts, gaps and direct markers.",
+      "design_line": 410,
+      "result": "PASS",
+      "observed": "Conditional 10/10 and untested left missing axes at 11 with facts and direct marker intact. Missing gap rejected.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/unit/test_atpp_rules.py#L80-L92",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/unit/test_atpp_rules.py#L151-L152",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L75-L81",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L306-L315"
+      ]
+    },
+    {
+      "id": "A06",
+      "requirement": "Only six task anchors valid. Kind conversions remove conflicting fields and retain past evidence.",
+      "design_line": 411,
+      "result": "PASS",
+      "observed": "Only 01/02/04/05/06/08 accepted. Decision-bound conversions kept prior evidence in history, not as current incompatible inputs.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/unit/test_atpp_rules.py#L96-L105",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/unit/test_atpp_rules.py#L245-L268",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_changes.py#L192-L219",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L276-L290"
+      ]
+    },
+    {
+      "id": "A07",
+      "requirement": "Web → API and API → Web round trips match after refresh on both route aliases.",
+      "design_line": 412,
+      "result": "PASS",
+      "observed": "RIDE-1 API 04 → Web 02, RIDE-2 Web 05 → API 03; browser reload and both alias histories matched by UUID. Later two-tab test added revision 3 to RIDE-2.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_changes.py#L134-L173",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L138-L163",
+        "browser/regrade.mjs",
+        "browser/views.mjs",
+        "media/web-after.webp",
+        "media/refresh-03.webp",
+        "pilot.json",
+        "browser/conflict.mjs",
+        "media/conflict.webp"
+      ]
+    },
+    {
+      "id": "A08",
+      "requirement": "Legacy creation, first grade, title-only edits and conflicting five-band changes obey the compatibility rules.",
+      "design_line": 413,
+      "result": "PASS",
+      "observed": "Legacy POST starts unclassified. First grade uses revision 0. Title edits and unchanged band survived; conflicting legacy updates rejected atomically.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_legacy.py#L104-L131",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_changes.py#L176-L189",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_policy.py#L151-L174"
+      ]
+    },
+    {
+      "id": "A09",
+      "requirement": "Race policy edits, regrades and native/legacy creates on separate connections. Check lock order, no deadlock, stale guards, no-ops and injected rollback.",
+      "design_line": 414,
+      "result": "PASS",
+      "observed": "PostgreSQL races completed without deadlock. Observed project lock before advisory lock before insert. Stale requests rejected, equal grade no-op and injected failure rolled back.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_policy.py#L209-L227",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_changes.py#L415-L436",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_changes.py#L440-L452",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_changes.py#L395-L411",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_changes.py#L263-L277",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_changes.py#L134-L173",
+        "test_acceptance_delta.py#L41-L96"
+      ]
+    },
+    {
+      "id": "A10",
+      "requirement": "`04 → 02 → 06`: correct snapshots and two regrades in committed history with Celery stopped or retried. No duplicate band event or state bump.",
+      "design_line": 415,
+      "result": "PASS",
+      "observed": "Three committed snapshots 04 → 02 → 06, two regrades, high → high → medium. No worker needed; replayed display callbacks did not duplicate activities. Zero extra band events, state revision 1.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_changes.py#L134-L173",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_reads.py#L378-L413"
+      ]
+    },
+    {
+      "id": "A11",
+      "requirement": "Four phases, direct work and tasks: phase switches change scope only.",
+      "design_line": 416,
+      "result": "PASS",
+      "observed": "Explore, Build, Polish, Finalize and null altered eligibility only. Extra 04 changed scope, Direct and Task did not; all three kept revision 1.",
+      "evidence": [
+        "test_acceptance_delta.py#L41-L96",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_policy.py#L124-L148",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/unit/test_atpp_rules.py#L109-L117"
+      ]
+    },
+    {
+      "id": "A12",
+      "requirement": "Combine labels, assignees and grades before counting; reject exact-key/filter combinations; exercise field selection.",
+      "design_line": 417,
+      "result": "PASS",
+      "observed": "One of five rows matched grade + label + assignee before total. Pair-with-filter returned 400. Valid selected and expanded fields retained; incomplete selections rejected.",
+      "evidence": [
+        "test_acceptance_delta.py#L99-L146",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_reads.py#L169-L227",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_reads.py#L165-L166"
+      ]
+    },
+    {
+      "id": "A13",
+      "requirement": "Numeric sort and deterministic ties; 11, pending, unclassified and disputed rows not in normal scheduling.",
+      "design_line": 418,
+      "result": "PASS",
+      "observed": "Admitted 01, 02, 02, 10; ties by UUID. Deferred, 11, pending task/idea, unclassified and disputed work outside the admitted prefix.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_reads.py#L230-L261",
+        "test_acceptance_delta.py#L365-L425"
+      ]
+    },
+    {
+      "id": "A14",
+      "requirement": "Two-row stable pages under edits retain continuously matching rows. Changed query/projection or incompatible ordering rejected.",
+      "design_line": 419,
+      "result": "PASS",
+      "observed": "Two parallel traversals with page size two retained all five initial matching IDs through edit and insert. Deleting an anchor did not drop the tail. Changed scope/fields/order rejected.",
+      "evidence": [
+        "test_acceptance_delta.py#L99-L146",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_reads.py#L169-L227",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_reads.py#L165-L166"
+      ]
+    },
+    {
+      "id": "A15",
+      "requirement": "Restricted guest, member and admin see only permitted items, totals, references, events and conflict information.",
+      "design_line": 420,
+      "result": "PASS",
+      "observed": "Guest projections limited to visible work, no evidence or internal notes, history forbidden. Member totals and history verified; admin and guest conflict and field boundaries exercised.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_reads.py#L284-L332",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_reads.py#L264-L281",
+        "test_acceptance_delta.py#L99-L146",
+        "test_acceptance_delta.py#L240-L295",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_legacy.py#L172-L189",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_web_snapshot.py#L131-L157"
+      ]
+    },
+    {
+      "id": "A16",
+      "requirement": "Drag, cancel, quick add, table, shortcut and bulk paths cannot bypass validation.",
+      "design_line": 421,
+      "result": "PASS",
+      "observed": "Priority drag opened editor; cancel restored card without grade write. Table and P shortcut opened editor. Quick-create from Urgent returned none/null. Unguarded bulk archive/delete rejected.",
+      "evidence": [
+        "browser/drag.mjs",
+        "browser/sheet.mjs",
+        "browser/quickcreate.mjs",
+        "browser/full.mjs",
+        "test_acceptance_delta.py#L240-L295",
+        "media/drag-editor.webp",
+        "media/quick-done.webp"
+      ]
+    },
+    {
+      "id": "A17",
+      "requirement": "Both draft paths, intake edits/acceptance, import, copy, children and automated bulk changes use the service or reject. No invented grades.",
+      "design_line": 422,
+      "result": "PASS",
+      "observed": "Tested both draft paths, nested intake and acceptance, ORM bulk import, children and timers. Copy had no grade. Protected timers skipped; Standard auto-close selected a local state. No production importer or worker fleet used.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_writers.py#L37-L55",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_writers.py#L58-L86",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_intake.py#L52-L56",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_intake.py#L60-L70",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_intake.py#L92-L100",
+        "test_acceptance_delta.py#L365-L425",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_policy.py#L195-L205",
+        "browser/copy3.mjs",
+        "media/copy-result.webp"
+      ]
+    },
+    {
+      "id": "A18",
+      "requirement": "Switching projects, saved views, mixed lists, keyboard navigation and localized UI preserve the correct context.",
+      "design_line": 423,
+      "result": "PASS",
+      "observed": "R1 mixed view failure corrected. Saved filter survived refresh only in its project. Mixed native and Standard cards, second project drill-down and zh-CN keyboard history matched.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_web_snapshot.py#L131-L157",
+        "browser/views.mjs",
+        "browser/mixed.mjs",
+        "browser/zh.mjs",
+        "media/saved-view.webp",
+        "media/mixed.webp",
+        "media/zh-detail.webp",
+        "media/r1-mixed.webp",
+        "media/mixed-detail.webp",
+        "media/second-project.webp"
+      ]
+    },
+    {
+      "id": "A19",
+      "requirement": "Disable, edit band back and forth, re-enable. Echo cannot clear dispute. Section 5 confirmation advances 2 → 3 once, replay conflicts.",
+      "design_line": 424,
+      "result": "PASS",
+      "observed": "Standard low then high preserved the dispute on re-enable. No echo could clear it; explicit confirmation advanced 2 → 3 once, replay 409.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_changes.py#L280-L316",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L604-L616",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L189-L236"
+      ]
+    },
+    {
+      "id": "A20",
+      "requirement": "Pilot client creates, regrades, filters and reads history; compare database and Web before and after rollback.",
+      "design_line": 425,
+      "result": "PASS",
+      "observed": "Client created and regraded separate items, filtered and read history. Policies 6 → 7 → 8: database kept RIDE-1 high/rev 2/state rev 1; both aliases, browser and CLI hid then restored its assessment.",
+      "evidence": [
+        "pilot.json",
+        "browser/regrade.mjs",
+        "browser/standard.mjs",
+        "browser/after.mjs",
+        "media/standard.webp",
+        "media/restored.webp",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L189-L236"
+      ]
+    },
+    {
+      "id": "B01",
+      "requirement": "Wrong actor/project, absent authority and a read-only role stop before writes; no private response in diagnostics.",
+      "design_line": 431,
+      "result": "PASS",
+      "observed": "Actor or target mismatch, missing mandate and guest capabilities stop mutation. Error objects do not echo the test secret.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L85-L94",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L450-L466",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L691-L750",
+        "test_acceptance_delta.py#L240-L295"
+      ]
+    },
+    {
+      "id": "B02",
+      "requirement": "Old or mixed API nodes cannot silently accept an unguarded protected mutation; no fallback.",
+      "design_line": 432,
+      "result": "PASS",
+      "observed": "All 12 protected method/URL combinations unresolved at base and registered at candidate. Missing echo or ambiguous response did not trigger an ordinary write fallback.",
+      "evidence": [
+        "routes.py",
+        "pilot.json",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L480-L508",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L680-L687"
+      ]
+    },
+    {
+      "id": "B03",
+      "requirement": "Real and fake projections distinguish Standard omission, ATPP null and an incomplete ATPP response on every read surface.",
+      "design_line": 433,
+      "result": "PASS",
+      "observed": "Live HTTP and synthetic responses for number, UUID, pair, list and search separated omitted Standard, explicit native null and malformed data. Standard wrapper search remained incomplete.",
+      "evidence": [
+        "test_acceptance_delta.py#L149-L186",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L197-L208",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_reads.py#L128-L139"
+      ]
+    },
+    {
+      "id": "B04",
+      "requirement": "Unprefixed, keyless Web bug → agent regrade → Web refresh; same UUID, no added key.",
+      "design_line": 434,
+      "result": "PASS",
+      "observed": "RIDE-2 had no prefix or key. Web 05/r1, CLI 03/r2, refreshed Web history 2. Same UUID, state revision 1 and both key fields null.",
+      "evidence": [
+        "pilot.json",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L138-L163",
+        "browser/keyless.mjs",
+        "browser/views.mjs",
+        "media/keyless.webp",
+        "media/refresh-03.webp"
+      ]
+    },
+    {
+      "id": "B05",
+      "requirement": "Agent 04 → human 02 → fresh number, key, list and search read 02 without state change. Include an 11th match and a capped wrapper.",
+      "design_line": 435,
+      "result": "PASS",
+      "observed": "Fresh number, key, list and search returned 02/r2 on the original 04/r1 ID with state revision 1. Separate 11-match search complete; capped wrapper flagged incomplete.",
+      "evidence": [
+        "pilot.json",
+        "browser/regrade.mjs",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L166-L186",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L366-L382",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L210-L223"
+      ]
+    },
+    {
+      "id": "B06",
+      "requirement": "Native/title conflict, legacy-only and native null retain distinct provenance without backfill.",
+      "design_line": 436,
+      "result": "PASS",
+      "observed": "Native 02 wins over title 04 with warning. Historical hint and native null remain distinct. No backfill.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_reads.py#L109-L125",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L111-L131",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L179-L195"
+      ]
+    },
+    {
+      "id": "B07",
+      "requirement": "Four example task subtypes, generic task, bug and idea round-trip; conversion retains decision history.",
+      "design_line": 437,
+      "result": "PASS",
+      "observed": "Feature, art, research, human and generic task round trips, bugs, pending ideas and conversion decisions verified against history.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L276-L290",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L138-L163",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_changes.py#L192-L219",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L432-L448"
+      ]
+    },
+    {
+      "id": "B08",
+      "requirement": "Fill missing exposure, preserve direct obligations and reject invented P0.",
+      "design_line": 438,
+      "result": "PASS",
+      "observed": "11 became Direct 04 with requirement reference retained in both projects. Unsupported P0 refused.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L306-L315",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L395-L414",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/unit/test_atpp_rules.py#L205-L223"
+      ]
+    },
+    {
+      "id": "B09",
+      "requirement": "Preview, instructional comment, pending decision and human action produce no unauthorized writes.",
+      "design_line": 439,
+      "result": "PASS",
+      "observed": "Instruction-like comment returned as comparison data. Human task and idea previews made no change; unapproved dispatches refused.",
+      "evidence": [
+        "test_acceptance_delta.py#L189-L237",
+        "test_acceptance_delta.py#L428-L454",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L450-L466"
+      ]
+    },
+    {
+      "id": "B10",
+      "requirement": "Start state revision 1. Echo, A → B → A, archive/unarchive and delete/restore: stale state and grade guards fail independently.",
+      "design_line": 440,
+      "result": "PASS",
+      "observed": "Echo retained 1. ABA, archive/unarchive and delete/restore each produced 1 → 2 → 3. Stale state and assessment rejected independently.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_changes.py#L235-L260",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_policy.py#L177-L192",
+        "test_acceptance_delta.py#L240-L295"
+      ]
+    },
+    {
+      "id": "B11",
+      "requirement": "Race aliases on one trimmed key via two DB connections. One object. Test hidden, deleted, duplicate and non-regular owners and intent conflicts.",
+      "design_line": 441,
+      "result": "PASS",
+      "observed": "One create and one 409 on equivalent keys, including trimmed zero. Duplicate, invisible, deleted and non-regular reservations were not adopted; different intent stopped creation.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_changes.py#L395-L411",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_changes.py#L440-L452",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_legacy.py#L76-L101",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_legacy.py#L194-L222",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_reads.py#L264-L281",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L468-L478"
+      ]
+    },
+    {
+      "id": "B12",
+      "requirement": "Lag replica during discovery and lost create/regrade responses. Check primary routing and bounded failure; never replay or misattribute.",
+      "design_line": 442,
+      "result": "PASS",
+      "observed": "Frozen replica said Standard, primary said ATPP v8. Lost 201 and 200 each dispatched once. Reads found revisions 1 and 2 but recovery stayed unknown; bounded waits separately asserted.",
+      "evidence": [
+        "lag.py",
+        "pilot.json",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L664-L677",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L680-L687",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L252-L272"
+      ]
+    },
+    {
+      "id": "B13",
+      "requirement": "Parallel readers: equivalent CSV and fields order retain scope. Repeated keys, ignored filters, missing fields and broken cursors cannot pass.",
+      "design_line": 443,
+      "result": "PASS",
+      "observed": "Concurrent equivalent CSV and field permutations returned the same page. Repeated keys, ignored filters, incomplete projections and malformed continuations did not yield false completion.",
+      "evidence": [
+        "test_acceptance_delta.py#L298-L338",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_reads.py#L169-L227",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_reads.py#L165-L166",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L225-L256",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L287-L304"
+      ]
+    },
+    {
+      "id": "B14",
+      "requirement": "Page 201 comments and separate activities with ties and concurrent inserts; reach both tails, flag truncation and reject mixed cursors.",
+      "design_line": 444,
+      "result": "PASS",
+      "observed": "201 tied records per stream paged 100/100/1 despite insert. Mixed cursors rejected and missing tails reported incomplete.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_reads.py#L353-L375",
+        "test_acceptance_delta.py#L342-L362",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L258-L274"
+      ]
+    },
+    {
+      "id": "B15",
+      "requirement": "Race the same note key; drop the POST reply; reject or lose a state reply. Recover ID by pair or stop unknown. No duplicate or unverified transition.",
+      "design_line": 445,
+      "result": "PASS",
+      "observed": "Same note key raced to one record. Lost POST stopped before transition; exact recovery or unknown. Lost real PATCH returned partial and no resume; rejected transition and explicitly authorized resume tested separately.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_changes.py#L395-L411",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_changes.py#L355-L374",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L252-L272",
+        "test_acceptance_delta.py#L457-L480",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L537-L553",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L618-L628",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L630-L652"
+      ]
+    },
+    {
+      "id": "B16",
+      "requirement": "No Verify, missing evidence, failed verification and terminal work cannot silently become Done or reopen.",
+      "design_line": 446,
+      "result": "PASS",
+      "observed": "Missing Verify, empty evidence, failed/pending verification, missing grant and terminal work stopped transitions. Confirmed close required the matching approval fixture.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L579-L602",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L107-L135"
+      ]
+    },
+    {
+      "id": "B17",
+      "requirement": "`policy:07` vs `policy:7`, unknown source, mid-scan phase change and explicitly absent phase → no silent exclusion.",
+      "design_line": 447,
+      "result": "PASS",
+      "observed": "Opaque 07 and 7 remained distinct. Unknown authority did not hide ordinary rows; a phase change during scan invalidated coverage. Agreed absence unfiltered.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L276-L285",
+        "test_acceptance_delta.py#L189-L237",
+        "test_acceptance_delta.py#L428-L454",
+        "test_acceptance_delta.py#L41-L96"
+      ]
+    },
+    {
+      "id": "B18",
+      "requirement": "Old JSON consumers retain types; new mode has one parseable object. Standard remains usable during rollback.",
+      "design_line": 448,
+      "result": "PASS",
+      "observed": "R2 compatibility failure corrected. Flat item/title/state/group/atpp/kind and full text comments verified. Agent success and errors parse as one object. Standard kept ordinary reads, not native writes.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L133-L177",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L179-L195",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L691-L750",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L239-L249",
+        "pilot.json",
+        "run.json"
+      ]
+    },
+    {
+      "id": "C01",
+      "requirement": "Provision the second profile from section 2 without modifying shared SDK/skill code. Keep an independent Standard control.",
+      "design_line": 454,
+      "result": "PASS",
+      "observed": "One shared SDK and skill; profile-only Explore and Build fixtures with different states and idea policy, plus independent Standard control.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L107-L135",
+        "pilot.json",
+        "media/atpp-policy-Explore.webp",
+        "media/atpp-policy-Build.webp"
+      ]
+    },
+    {
+      "id": "C02",
+      "requirement": "Reuse number 17 and the same external pair across projects; mix up a prefix, UUID, origin and previously approved preview in turn. No cross-target read result or write.",
+      "design_line": 455,
+      "result": "PASS",
+      "observed": "Two distinct UUIDs at number 17 with identical external pairs. Wrong prefix, foreign UUID, changed origin and reused approval produced no cross-target result or write.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L107-L135",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L450-L466",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L318-L336"
+      ]
+    },
+    {
+      "id": "C03",
+      "requirement": "Replay section 1 in `population=visible`: project-active `1,2,3`, project-all `1,2,3,4`, managed-active `1`, managed-all `1,4`. Only project-all covers the full visible pool.",
+      "design_line": 456,
+      "result": "PASS",
+      "observed": "Visible project active/all 1,2,3 / 1,2,3,4; managed active/all 1 / 1,4. Only project-all covered the pool.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L189-L236",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L96-L109"
+      ]
+    },
+    {
+      "id": "C04",
+      "requirement": "Same S1/P2 inputs in Explore and Build yield 04 in both; only Build admits the extra. A direct request remains binding in both.",
+      "design_line": 457,
+      "result": "PASS",
+      "observed": "S1/P2 is 04 in both projects. Deferred in Explore and admitted in Build. Direct remained binding in both.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L107-L135",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L306-L315",
+        "pilot.json"
+      ]
+    },
+    {
+      "id": "C05",
+      "requirement": "Different state names, missing Verify, ambiguous mapping and a foreign state ID cannot trigger an unintended transition.",
+      "design_line": 458,
+      "result": "PASS",
+      "observed": "Missing Verify, ambiguous mapping, raw ID and foreign-state guard refused; distinct local names never implied Done.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L107-L135",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L579-L602",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_changes.py#L235-L260"
+      ]
+    },
+    {
+      "id": "C06",
+      "requirement": "One project forbids ideas, another adds a subtype. Round-trip unfamiliar data; no assumed default or privilege expansion.",
+      "design_line": 459,
+      "result": "PASS",
+      "observed": "REEF rejected ideas. Unfamiliar level-design preserved through evidence-only edit; unapproved subtype refused.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L293-L303",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L107-L135",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L416-L430"
+      ]
+    },
+    {
+      "id": "C07",
+      "requirement": "Switch actor and project during pagination. Reject reused context; a denied portfolio member is unknown, never zero.",
+      "design_line": 460,
+      "result": "PASS",
+      "observed": "Reused cursor rejected for both a different member and project. Actor/project switch invalidated scans. Denied portfolio entry unknown without counts.",
+      "evidence": [
+        "test_acceptance_delta.py#L483-L534",
+        "test_acceptance_delta.py#L189-L237",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/tests/test_contract.py#L338-L362",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/apps/api/plane/tests/contract/api/test_atpp_reads.py#L335-L349"
+      ]
+    },
+    {
+      "id": "C08",
+      "requirement": "Disable one game, edit its band and restore. Other bindings, capabilities, histories and in-flight reads remain independent.",
+      "design_line": 461,
+      "result": "PASS",
+      "observed": "One project rolled back, edited and restored during peer pagination. Other history and discovery stayed unchanged; continuation completed without restart. Control stayed Standard.",
+      "evidence": [
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L329-L369",
+        "https://github.com/shane-bear/plane/blob/fdf8dc234c7ffe141c9009d70854fdc52966885d/tools/studio_atpp/integration/test_plane.py#L189-L236"
+      ]
+    }
+  ]
+}
