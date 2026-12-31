@@ -227,6 +227,23 @@ def test_filters_projection_and_cursor_equivalence(api_key_client, project, root
     get(api_key_client, path, equivalent, 400)
 
 
+def test_historical_rules_do_not_join_current_scheduling(api_key_client, root, project):
+    current = item(project, "Current", priority="high")
+    bug(current)
+    previous = item(project, "Earlier scale", priority="high")
+    grade = bug(previous, "02")
+    grade.rules_version = "ATPP-1.0"
+    grade.save()
+    path = root + "work-items/"
+    ordered = get(api_key_client, path, {"order_by": "atpp_code"})
+    assert ids(ordered) == [str(current.id), str(previous.id)]
+    historical = ordered["results"][1]["atpp"]
+    assert historical["rules_version"] == "ATPP-1.0" and historical["code"] == "ATPP-02"
+    assert historical["scope"] is None
+    assert not ids(get(api_key_client, path, {"atpp_code": "ATPP-02"}))
+    assert not ids(get(api_key_client, path, {"atpp_scope": "InPhase"}))
+
+
 def test_current_scope_queue_and_disputed_band_history(api_key_client, root, project, create_user):
     ordinary = item(project, "Deferred", priority="high")
     bug(ordinary)

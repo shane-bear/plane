@@ -423,7 +423,7 @@ class IssueRelationSerializer(BaseSerializer):
     sequence_id = serializers.IntegerField(source="related_issue.sequence_id", read_only=True)
     name = serializers.CharField(source="related_issue.name", read_only=True)
     relation_type = serializers.CharField(read_only=True)
-    state_id = serializers.UUIDField(source="related_issue.state.id", read_only=True)
+    state_id = serializers.UUIDField(source="related_issue.state_id", read_only=True)
     priority = serializers.CharField(source="related_issue.priority", read_only=True)
     assignee_ids = serializers.ListField(
         child=serializers.PrimaryKeyRelatedField(queryset=User.objects.all()),
@@ -456,6 +456,9 @@ class IssueRelationSerializer(BaseSerializer):
             "updated_at",
         ]
 
+    def to_representation(self, instance):
+        return {**super().to_representation(instance), **web_fields(instance.related_issue)}
+
 
 class RelatedIssueSerializer(BaseSerializer):
     id = serializers.UUIDField(source="issue.id", read_only=True)
@@ -463,7 +466,7 @@ class RelatedIssueSerializer(BaseSerializer):
     sequence_id = serializers.IntegerField(source="issue.sequence_id", read_only=True)
     name = serializers.CharField(source="issue.name", read_only=True)
     relation_type = serializers.CharField(read_only=True)
-    state_id = serializers.UUIDField(source="issue.state.id", read_only=True)
+    state_id = serializers.UUIDField(source="issue.state_id", read_only=True)
     priority = serializers.CharField(source="issue.priority", read_only=True)
     assignee_ids = serializers.ListField(
         child=serializers.PrimaryKeyRelatedField(queryset=User.objects.all()),
@@ -495,6 +498,9 @@ class RelatedIssueSerializer(BaseSerializer):
             "updated_by",
             "updated_at",
         ]
+
+    def to_representation(self, instance):
+        return {**super().to_representation(instance), **web_fields(instance.issue)}
 
 
 class IssueAssigneeSerializer(BaseSerializer):

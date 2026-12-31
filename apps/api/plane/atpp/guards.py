@@ -139,7 +139,7 @@ def _guard_band(issue, old, project):
         before=old.priority,
         after=issue.priority,
         revision=assessment.revision,
-        actor_id=getattr(actor, "pk", None) or issue.updated_by_id,
+        actor_id=getattr(actor, "pk", None),
     )
     assessment.review_required = True
     assessment.save(update_fields=["review_required"])

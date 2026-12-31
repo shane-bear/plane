@@ -140,6 +140,8 @@ function Board({ workspaceSlug, projectId, storageKey }: Omit<Props, "children">
     return grouped;
   }, [result]);
   const target = { workspaceSlug, projectId };
+  const sections = ATPP_QUEUES.filter((q) => q !== "unsupported" || queue === q || groups.has(q));
+  const visibleSections = sections.filter((q) => queue === "visible" || queue === q);
   return (
     <section className="flex h-full flex-col gap-3 overflow-auto p-4 text-body-sm-regular text-primary">
       <div className="flex flex-wrap items-center gap-2">
@@ -149,7 +151,7 @@ function Board({ workspaceSlug, projectId, storageKey }: Omit<Props, "children">
           value={queue}
           onChange={(e) => select({ queue: e.target.value as Selection["queue"], filters })}
         >
-          {queues.map((value) => (
+          {(["visible", ...sections] as const).map((value) => (
             <option key={value} value={value}>
               {t(`atpp.${value}`)}{" "}
               {result && (value === "visible" ? result.rows.length : (groups.get(value)?.length ?? 0))}
@@ -273,7 +275,7 @@ function Board({ workspaceSlug, projectId, storageKey }: Omit<Props, "children">
         <p role="status">{failed ? t("atpp.unsupported") : t("loading")}</p>
       ) : (
         <div className="flex min-h-64 grow gap-4 overflow-x-auto">
-          {ATPP_QUEUES.filter((q) => queue === "visible" || queue === q).map((q) => (
+          {visibleSections.map((q) => (
             <section key={q} className="w-80 shrink-0 overflow-auto rounded-lg bg-surface-2 p-3">
               <h3 className="mb-3 font-medium">
                 {t(`atpp.${q}`)} · {groups.get(q)?.length ?? 0}

@@ -75,7 +75,7 @@ def assessment_data(
         "code": current,
         "status": "review_required" if disputed else assessment.status,
         "scope": None
-        if disputed
+        if disputed or assessment.rules_version != project.rules_version
         else scope(current, assessment.kind, assessment.direct_requirement, project.development_phase),
         "rules_version": assessment.rules_version,
         "revision": assessment.revision,

@@ -5,6 +5,7 @@
  */
 
 import { API_BASE_URL } from "@plane/constants";
+import { ATPP_READ } from "@plane/services";
 import type { TIssueRelation, TIssue, TIssueRelationTypes } from "@plane/types";
 // services
 import { APIService } from "@/services/api.service";
@@ -15,7 +16,9 @@ export class IssueRelationService extends APIService {
   }
 
   async listIssueRelations(workspaceSlug: string, projectId: string, issueId: string): Promise<TIssueRelation> {
-    return this.get(`/api/workspaces/${workspaceSlug}/projects/${projectId}/issues/${issueId}/issue-relation/`)
+    return this.get(`/api/workspaces/${workspaceSlug}/projects/${projectId}/issues/${issueId}/issue-relation/`, {
+      headers: { "Plane-Read": ATPP_READ },
+    })
       .then((response) => response?.data)
       .catch((error) => {
         throw error?.response?.data;
@@ -28,7 +31,9 @@ export class IssueRelationService extends APIService {
     issueId: string,
     data: { relation_type: TIssueRelationTypes; issues: string[] }
   ): Promise<TIssue[]> {
-    return this.post(`/api/workspaces/${workspaceSlug}/projects/${projectId}/issues/${issueId}/issue-relation/`, data)
+    return this.post(`/api/workspaces/${workspaceSlug}/projects/${projectId}/issues/${issueId}/issue-relation/`, data, {
+      headers: { "Plane-Read": ATPP_READ },
+    })
       .then((response) => response?.data)
       .catch((error) => {
         throw error?.response?.data;

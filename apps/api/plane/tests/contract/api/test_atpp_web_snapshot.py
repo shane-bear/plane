@@ -14,7 +14,7 @@ from rest_framework.exceptions import APIException
 from plane.app.serializers import IssueDetailSerializer, IssueSerializer
 from plane.atpp.core import lock_project, trusted_write
 from plane.atpp.legacy import web_rows
-from plane.db.models import Issue, IssueAssessment, Project, ProjectMember, State
+from plane.db.models import Issue, IssueAssessment, IssueRelation, Project, ProjectMember, State
 
 pytestmark = pytest.mark.contract
 
@@ -125,6 +125,43 @@ def test_mixed_projects_project_once_per_row_without_lazy_reads(pilot, django_as
         assert by_id[str(issue.pk)]["atpp"]["code"] == "ATPP-04"
         assert by_id[str(blank.pk)]["atpp"] is None
         assert set(by_id[str(control.pk)]) == {"id", "priority"}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("direction", ["relates_to", "blocking"])
+def test_cold_relation_cards_use_the_visible_targets_policy(session_client, pilot, create_user, mock_celery, direction):
+    project, graded, _ = pilot
+    anchor = Issue.objects.create(project=project, name="Anchor")
+    blank = Issue.objects.create(project=project, name="No grade")
+    control = Project.objects.create(workspace=project.workspace, name="Standard", identifier="STD")
+    ProjectMember.objects.create(project=control, member=create_user, role=15)
+    State.objects.create(project=control, name="Open", default=True)
+    control.refresh_from_db()
+    standard = Issue.objects.create(project=control, name="Ordinary", priority="low")
+    IssueAssessment.objects.create(issue=standard, inputs={}, kind="bug", status="rated", code="ATPP-02")
+    hidden = Project.objects.create(workspace=project.workspace, name="No membership", identifier="OUT")
+    State.objects.create(project=hidden, name="Hidden", default=True)
+    private = Issue.objects.create(project=hidden, name="Not visible")
+    IssueRelation.objects.create(project=project, issue=anchor, related_issue=private, relation_type="duplicate")
+
+    path = _url(project) + f"issues/{anchor.id}/issue-relation/"
+    headers = {"HTTP_PLANE_READ": "atpp-v1-primary"}
+    ids = [str(i.id) for i in (graded, blank, standard)]
+    data = {"relation_type": direction, "issues": [*ids, str(private.id)]}
+    created = session_client.post(path, data, format="json", **headers)
+    assert created.status_code == 201, created.content
+    listing = session_client.get(path, **headers)
+    assert listing.status_code == 200 and not listing.json()["duplicate"]
+    for response, rows in ((listing, listing.json()[direction]), (created, created.json())):
+        assert response.get("Plane-Read") == "atpp-v1-primary" and response["Cache-Control"] == "no-store"
+        cards = {card["id"]: card for card in rows}
+        assert set(cards) == set(ids)
+        assert all(card["state_revision"] == 1 for card in rows)
+        assert cards[str(graded.id)]["policy_revision"] == project.policy_revision
+        assert cards[str(graded.id)]["atpp"]["code"] == "ATPP-04"
+        assert cards[str(blank.id)]["atpp"] is None and "private:run" not in str(rows)
+        assert cards[str(standard.id)]["policy_revision"] == control.policy_revision
+        assert "atpp" not in cards[str(standard.id)]
 
 
 @pytest.mark.django_db
