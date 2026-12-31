@@ -465,6 +465,8 @@ class ProjectListLiteAPIEndpoint(BaseAPIView):
 class ProjectDetailAPIEndpoint(BaseAPIView):
     """Project Endpoints to  update, retrieve and delete endpoint"""
 
+    atpp_endpoint = True
+
     serializer_class = ProjectSerializer
     model = Project
     webhook_event = "project"
@@ -554,11 +556,17 @@ class ProjectDetailAPIEndpoint(BaseAPIView):
 
         Retrieve details of a specific project.
         """
+        from plane.atpp.access import discovery
+        from plane.atpp.core import PRIMARY
+
         project = self.get_queryset().get(workspace__slug=slug, pk=pk)
         serializer = ProjectSerializer(
             project, fields=self.fields, expand=self.expand, context={"request": self.request}
         )
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        data = serializer.data
+        if request.headers.get("Plane-Read") == PRIMARY:
+            data.update(discovery(request, project))
+        return Response(data, status=status.HTTP_200_OK)
 
     @project_docs(
         operation_id="update_project",
@@ -589,7 +597,7 @@ class ProjectDetailAPIEndpoint(BaseAPIView):
         """
         try:
             workspace = Workspace.objects.get(slug=slug)
-            project = Project.objects.get(pk=pk)
+            project = Project.objects.get(pk=pk, workspace=workspace)
             current_instance = json.dumps(ProjectSerializer(project).data, cls=DjangoJSONEncoder)
 
             intake_view = request.data.get("intake_view", project.intake_view)

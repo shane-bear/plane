@@ -15,6 +15,7 @@ from django.db.models import Q
 
 # Module imports
 from plane.db.mixins import AuditModel, ChangeTrackerMixin
+from plane.atpp.guards import LiveManager, AllManager, protect_project
 
 from .base import BaseModel
 
@@ -66,7 +67,17 @@ def get_default_preferences():
 
 
 class Project(ChangeTrackerMixin, BaseModel):
-    TRACKED_FIELDS = ["timezone"]
+    objects = LiveManager()
+    all_objects = AllManager()
+    TRACKED_FIELDS = ["timezone", "identifier", "archived_at", "deleted_at"]
+
+    # These fields must never be writable via generic project serializers.
+    priority_mode = models.CharField(max_length=12, default="standard", editable=False)
+    development_phase = models.CharField(max_length=16, null=True, editable=False)
+    phase_ref = models.CharField(max_length=255, default="undeclared", editable=False)
+    rules_version = models.CharField(max_length=32, default="ATPP-1.1", editable=False)
+    policy_revision = models.PositiveBigIntegerField(default=1, editable=False)
+    atpp_ideas = models.BooleanField(default=False, editable=False)
 
     NETWORK_CHOICES = ((0, "Secret"), (2, "Public"))
     name = models.CharField(max_length=255, verbose_name="Project Name")
@@ -190,10 +201,12 @@ class Project(ChangeTrackerMixin, BaseModel):
             retimed.append(intake_issue)
         IntakeIssue.objects.bulk_update(retimed, ["snoozed_till"])
 
+    @transaction.atomic(using="default")
     def save(self, *args, **kwargs):
         from plane.db.models import Workspace
 
         self.identifier = self.identifier.strip().upper()
+        protect_project(self, kwargs)
         is_creating = self._state.adding
 
         if is_creating and not self.is_timezone_provided:

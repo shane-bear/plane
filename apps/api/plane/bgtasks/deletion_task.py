@@ -33,6 +33,10 @@ def soft_delete_related_objects(app_label, model_name, instance_pk, using=None):
     except model_class.DoesNotExist:
         return
 
+    if hasattr(instance, "deleted_at") and instance.deleted_at is None:
+        # A queued cleanup may arrive after an explicit restore.
+        return
+
     # Get all related fields that are reverse relationships
     all_related = [
         f for f in instance._meta.get_fields() if (f.one_to_many or f.one_to_one) and f.auto_created and not f.concrete
@@ -75,7 +79,7 @@ def soft_delete_related_objects(app_label, model_name, instance_pk, using=None):
                         if hasattr(related_obj, "deleted_at"):
                             if not related_obj.deleted_at:
                                 related_obj.deleted_at = timezone.now()
-                                related_obj.save()
+                                related_obj.save(update_fields=["deleted_at"])
                                 # Recursively handle related objects
                                 soft_delete_related_objects(
                                     related_obj._meta.app_label,
@@ -91,7 +95,7 @@ def soft_delete_related_objects(app_label, model_name, instance_pk, using=None):
                         if hasattr(related_obj, "deleted_at"):
                             if not related_obj.deleted_at:
                                 related_obj.deleted_at = timezone.now()
-                                related_obj.save()
+                                related_obj.save(update_fields=["deleted_at"])
                                 # Recursively handle related objects
                                 soft_delete_related_objects(
                                     related_obj._meta.app_label,
@@ -104,10 +108,6 @@ def soft_delete_related_objects(app_label, model_name, instance_pk, using=None):
                 logger.exception("Error handling relation %s: %s", related_name, e)
                 continue
 
-    # Finally, soft delete the instance itself if it hasn't been deleted yet
-    if hasattr(instance, "deleted_at") and not instance.deleted_at:
-        instance.deleted_at = timezone.now()
-        instance.save()
 
 
 # @shared_task
@@ -129,6 +129,7 @@ def hard_delete():
         State,
         IssueActivity,
         IssueComment,
+        Description,
         IssueLink,
         IssueReaction,
         UserFavorite,
@@ -139,11 +140,21 @@ def hard_delete():
     )
 
     days = settings.HARD_DELETE_AFTER_DAYS
-    # check delete workspace
-    _ = Workspace.all_objects.filter(deleted_at__lt=timezone.now() - timezone.timedelta(days=days)).delete()
+    expired = timezone.now() - timezone.timedelta(days=days)
 
-    # check delete project
-    _ = Project.all_objects.filter(deleted_at__lt=timezone.now() - timezone.timedelta(days=days)).delete()
+    # A cascade bypasses the child querysets below. Keep the same reservations
+    # at both parent levels, including when every child is already soft-deleted.
+    receipts = IssueComment.all_objects.filter(atpp_binding__isnull=False).values("issue_id")
+    retained_issues = Issue.all_objects.filter(
+        models.Q(external_id__isnull=False) | models.Q(assessment__isnull=False) | models.Q(pk__in=receipts)
+    )
+    retained_projects = Project.all_objects.filter(
+        models.Q(policy_events__isnull=False) | models.Q(pk__in=retained_issues.values("project_id"))
+    )
+    Workspace.all_objects.filter(deleted_at__lt=expired).exclude(
+        pk__in=retained_projects.values("workspace_id")
+    ).delete()
+    Project.all_objects.filter(deleted_at__lt=expired).exclude(pk__in=retained_projects.values("pk")).delete()
 
     # check delete cycle
     _ = Cycle.all_objects.filter(deleted_at__lt=timezone.now() - timezone.timedelta(days=days)).delete()
@@ -151,8 +162,10 @@ def hard_delete():
     # check delete module
     _ = Module.all_objects.filter(deleted_at__lt=timezone.now() - timezone.timedelta(days=days)).delete()
 
-    # check delete issue
-    _ = Issue.all_objects.filter(deleted_at__lt=timezone.now() - timezone.timedelta(days=days)).delete()
+    # A parent issue can own a reservation indirectly through a child.
+    Issue.all_objects.filter(deleted_at__lt=expired, parent_issue__isnull=True).exclude(
+        pk__in=retained_issues.values("pk")
+    ).delete()
 
     # check delete page
     _ = Page.all_objects.filter(deleted_at__lt=timezone.now() - timezone.timedelta(days=days)).delete()
@@ -164,11 +177,15 @@ def hard_delete():
     _ = Label.all_objects.filter(deleted_at__lt=timezone.now() - timezone.timedelta(days=days)).delete()
 
     # check delete state
-    _ = State.all_objects.filter(deleted_at__lt=timezone.now() - timezone.timedelta(days=days)).delete()
+    _ = State.all_objects.filter(deleted_at__lt=expired, state_issue__isnull=True).delete()
 
     _ = IssueActivity.all_objects.filter(deleted_at__lt=timezone.now() - timezone.timedelta(days=days)).delete()
 
-    _ = IssueComment.all_objects.filter(deleted_at__lt=timezone.now() - timezone.timedelta(days=days)).delete()
+    _ = IssueComment.all_objects.filter(deleted_at__lt=expired, atpp_binding__isnull=True).delete()
+    # The one-to-one points from comment to description with CASCADE.
+    Description.all_objects.filter(
+        deleted_at__lt=expired, issue_comment_description__atpp_binding__isnull=True
+    ).delete()
 
     _ = IssueLink.all_objects.filter(deleted_at__lt=timezone.now() - timezone.timedelta(days=days)).delete()
 
@@ -191,7 +208,7 @@ def hard_delete():
     # Iterate through all models
     for model in all_models:
         # Check if the model has a 'deleted_at' field
-        if hasattr(model, "deleted_at"):
+        if model not in (Workspace, Project, Issue, State, IssueComment, Description) and hasattr(model, "deleted_at"):
             # Get all instances where 'deleted_at' is greater than 30 days ago
             _ = model.all_objects.filter(deleted_at__lt=timezone.now() - timezone.timedelta(days=days)).delete()
 

@@ -155,7 +155,13 @@ def test_resending_its_own_pair_works_even_with_existing_duplicates(
     api_key_client, workspace, project, create_user, kind
 ):
     first = make(kind, project, create_user, "jira")
-    make(kind, project, create_user, "jira", name="Copy")  # a duplicate left by the old check
+    # Simulate a pre-migration duplicate without asking the guarded writer to
+    # create one. A UUID edit that leaves an existing pair alone is still valid.
+    if kind == "issues":
+        copy = make(kind, project, create_user, "old", name="Copy")
+        Issue._base_manager.filter(pk=copy.pk).update(external_source="jira")
+    else:
+        make(kind, project, create_user, "jira", name="Copy")
     url = f"/api/v1/workspaces/{workspace.slug}/projects/{project.id}/{kind}/{first.id}/"
 
     response = api_key_client.patch(url, {"external_id": "1", "external_source": "jira"}, format="json")

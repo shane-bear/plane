@@ -123,6 +123,7 @@ MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    "plane.middleware.db_routing.ReadReplicaRoutingMiddleware",
     "plane.authentication.middleware.session.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -220,7 +221,8 @@ CORS_ALLOWED_ORIGINS, CORS_ALLOW_ALL_ORIGINS, CORS_ALLOW_CREDENTIALS = _cors_set
     [os.environ.get(name) for name in ("WEB_URL", "APP_BASE_URL", "ADMIN_BASE_URL", "SPACE_BASE_URL", "LIVE_BASE_URL")],
 )
 
-CORS_ALLOW_HEADERS = [*default_headers, "X-API-Key"]
+CORS_ALLOW_HEADERS = [*default_headers, "X-API-Key", "Plane-Read"]
+CORS_EXPOSE_HEADERS = ["Plane-Read", "Retry-After"]
 
 # Application Settings
 WSGI_APPLICATION = "plane.wsgi.application"
@@ -265,8 +267,6 @@ if os.environ.get("ENABLE_READ_REPLICA", "0") == "1":
 
     # Database Routers
     DATABASE_ROUTERS = ["plane.utils.core.dbrouters.ReadReplicaRouter"]
-    # Add middleware at the end for read replica routing
-    MIDDLEWARE.append("plane.middleware.db_routing.ReadReplicaRoutingMiddleware")
 
 
 # Redis Config

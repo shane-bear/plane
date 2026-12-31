@@ -20,6 +20,7 @@ from rest_framework import status
 # Module imports
 from .. import BaseViewSet
 from plane.app.serializers import IssueRelationSerializer, RelatedIssueSerializer
+from plane.atpp.legacy import web_rows
 from plane.app.permissions import ProjectEntityPermission, issue_hidden_from_guest, visible_issue_q
 from plane.db.models import (
     Project,
@@ -54,6 +55,7 @@ def issue_in_project(issue_id, slug, project_id, *, include_archived=False):
 
 
 class IssueRelationViewSet(BaseViewSet):
+    atpp_endpoint = True
     serializer_class = IssueRelationSerializer
     model = IssueRelation
     permission_classes = [ProjectEntityPermission]
@@ -213,37 +215,22 @@ class IssueRelationViewSet(BaseViewSet):
             "relation_type",
         ]
 
+        def cards(relation_type, forward, reverse=None):
+            matches = Q(pk__in=forward)
+            if reverse is not None:
+                matches |= Q(pk__in=reverse)
+            rows = queryset.filter(matches).annotate(relation_type=Value(relation_type, output_field=CharField()))
+            return web_rows(rows, fields)
+
         response_data = {
-            "blocking": queryset.filter(pk__in=blocking_issues)
-            .annotate(relation_type=Value("blocking", output_field=CharField()))
-            .values(*fields),
-            "blocked_by": queryset.filter(pk__in=blocked_by_issues)
-            .annotate(relation_type=Value("blocked_by", output_field=CharField()))
-            .values(*fields),
-            "duplicate": queryset.filter(pk__in=duplicate_issues)
-            .annotate(relation_type=Value("duplicate", output_field=CharField()))
-            .values(*fields)
-            | queryset.filter(pk__in=duplicate_issues_related)
-            .annotate(relation_type=Value("duplicate", output_field=CharField()))
-            .values(*fields),
-            "relates_to": queryset.filter(pk__in=relates_to_issues)
-            .annotate(relation_type=Value("relates_to", output_field=CharField()))
-            .values(*fields)
-            | queryset.filter(pk__in=relates_to_issues_related)
-            .annotate(relation_type=Value("relates_to", output_field=CharField()))
-            .values(*fields),
-            "start_after": queryset.filter(pk__in=start_after_issues)
-            .annotate(relation_type=Value("start_after", output_field=CharField()))
-            .values(*fields),
-            "start_before": queryset.filter(pk__in=start_before_issues)
-            .annotate(relation_type=Value("start_before", output_field=CharField()))
-            .values(*fields),
-            "finish_after": queryset.filter(pk__in=finish_after_issues)
-            .annotate(relation_type=Value("finish_after", output_field=CharField()))
-            .values(*fields),
-            "finish_before": queryset.filter(pk__in=finish_before_issues)
-            .annotate(relation_type=Value("finish_before", output_field=CharField()))
-            .values(*fields),
+            "blocking": cards("blocking", blocking_issues),
+            "blocked_by": cards("blocked_by", blocked_by_issues),
+            "duplicate": cards("duplicate", duplicate_issues, duplicate_issues_related),
+            "relates_to": cards("relates_to", relates_to_issues, relates_to_issues_related),
+            "start_after": cards("start_after", start_after_issues),
+            "start_before": cards("start_before", start_before_issues),
+            "finish_after": cards("finish_after", finish_after_issues),
+            "finish_before": cards("finish_before", finish_before_issues),
         }
 
         return Response(response_data, status=status.HTTP_200_OK)
@@ -267,29 +254,29 @@ class IssueRelationViewSet(BaseViewSet):
             return Response({"error": "Issue not found"}, status=status.HTTP_404_NOT_FOUND)
 
         # Relations can cross projects: keep the workspace's work items the caller may view and drop the rest.
-        issues = list(
-            Issue.issue_objects.filter(
-                workspace__slug=slug,
-                pk__in=issues,
-            )
+        targets = (
+            Issue.issue_objects.filter(workspace__slug=slug, pk__in=issues)
             .filter(pk__in=Issue.objects.filter(visible_issue_q(request.user)).values("id"))
-            .values_list("id", flat=True)
+            .select_related("project", "assessment")
+            .defer("description_binary", "description_json", "description_html", "description_stripped")
         )
-
+        reverse = relation_type in ["blocking", "start_after", "finish_after"]
+        # Serialize the authorized snapshot, not a second lazy read after the insert.
         issue_relation = IssueRelation.objects.bulk_create(
             [
                 IssueRelation(
-                    issue_id=(issue if relation_type in ["blocking", "start_after", "finish_after"] else issue_id),
-                    related_issue_id=(
-                        issue_id if relation_type in ["blocking", "start_after", "finish_after"] else issue
+                    **(
+                        {"issue": target, "related_issue_id": issue_id}
+                        if reverse
+                        else {"issue_id": issue_id, "related_issue": target}
                     ),
-                    relation_type=(get_actual_relation(relation_type)),
+                    relation_type=get_actual_relation(relation_type),
                     project_id=project_id,
                     workspace_id=project.workspace_id,
                     created_by=request.user,
                     updated_by=request.user,
                 )
-                for issue in issues
+                for target in targets
             ],
             batch_size=10,
             ignore_conflicts=True,
@@ -297,7 +284,9 @@ class IssueRelationViewSet(BaseViewSet):
 
         issue_activity.delay(
             type="issue_relation.activity.created",
-            requested_data=json.dumps({"relation_type": relation_type, "issues": issues}, cls=DjangoJSONEncoder),
+            requested_data=json.dumps(
+                {"relation_type": relation_type, "issues": [target.pk for target in targets]}, cls=DjangoJSONEncoder
+            ),
             actor_id=str(request.user.id),
             issue_id=str(issue_id),
             project_id=str(project_id),
@@ -307,16 +296,8 @@ class IssueRelationViewSet(BaseViewSet):
             origin=base_host(request=request, is_app=True),
         )
 
-        if relation_type in ["blocking", "start_after", "finish_after"]:
-            return Response(
-                RelatedIssueSerializer(issue_relation, many=True).data,
-                status=status.HTTP_201_CREATED,
-            )
-        else:
-            return Response(
-                IssueRelationSerializer(issue_relation, many=True).data,
-                status=status.HTTP_201_CREATED,
-            )
+        serializer = RelatedIssueSerializer if reverse else IssueRelationSerializer
+        return Response(serializer(issue_relation, many=True).data, status=status.HTTP_201_CREATED)
 
     def remove_relation(self, request, slug, project_id, issue_id):
         related_issue = request.data.get("related_issue", None)

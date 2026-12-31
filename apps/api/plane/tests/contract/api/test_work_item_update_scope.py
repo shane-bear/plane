@@ -114,10 +114,14 @@ class TestWorkItemPutScope:
         )
 
         assert response.status_code == status.HTTP_409_CONFLICT, response.data
-        assert response.data == {
-            "error": "Issue with the same external id and external source already exists",
-            "id": str(issue.id),
-        }
+        if kind == "draft":
+            # Another author's draft is not independently readable, even by a member.
+            assert response.data == {"code": "key_conflict"}
+        else:
+            assert response.data == {
+                "error": "Issue with the same external id and external source already exists",
+                "id": str(issue.id),
+            }
         issue.refresh_from_db()
         assert issue.name == "Original"
         assert list(_with_external_id("ext-1")) == [issue]
@@ -136,20 +140,44 @@ class TestWorkItemPutScope:
         assert list(_with_external_id("ext-1")) == [issue]
 
     @pytest.mark.django_db
-    def test_put_updates_the_regular_item_when_an_archived_one_shares_its_external_id(
-        self, api_token, workspace, project
-    ):
-        archived = _work_item(workspace, project, "archived", external_id="ext-1", external_source="github")
+    def test_put_does_not_choose_between_regular_and_archived_owners(self, api_token, workspace, project):
+        archived = _work_item(workspace, project, "archived")
         regular = _work_item(workspace, project, external_id="ext-1", external_source="github")
+        # Simulate a legacy duplicate, prior to normalized key reservations.
+        Issue._base_manager.filter(pk=archived.pk).update(external_id="ext-1 ", external_source=" github")
 
         response = _put(
             api_token, workspace, project, {"name": "Renamed", "external_id": "ext-1", "external_source": "github"}
         )
 
-        assert response.status_code == status.HTTP_200_OK, response.data
+        assert response.status_code == status.HTTP_409_CONFLICT, response.data
+        assert response.data == {"code": "key_conflict"}
         archived.refresh_from_db()
         regular.refresh_from_db()
-        assert (archived.name, regular.name) == ("Original", "Renamed")
+        assert (archived.name, regular.name) == ("Original", "Original")
+
+    @pytest.mark.django_db
+    def test_put_trims_numeric_zero_and_rejects_a_deleted_owner(self, api_token, workspace, project):
+        body = {"name": "Created", "external_id": 0, "external_source": " \tgithub "}
+        created = _put(api_token, workspace, project, body)
+        assert created.status_code == status.HTTP_201_CREATED, created.data
+        updated = _put(api_token, workspace, project, {**body, "external_id": " 0 ", "name": "Updated"})
+        assert updated.status_code == status.HTTP_200_OK, updated.data
+        assert updated.data["id"] == created.data["id"]
+        owner = _with_external_id("0").get()
+        assert owner.name == "Updated"
+        owner.delete()
+        rejected = _put(api_token, workspace, project, body)
+        assert rejected.status_code == status.HTTP_409_CONFLICT, rejected.data
+        assert rejected.data == {"code": "key_conflict"}
+        assert not _with_external_id("0").exists()
+
+    @pytest.mark.django_db
+    @pytest.mark.parametrize("value", [None, "  ", "x" * 256])
+    def test_put_requires_a_valid_pair_even_on_create(self, api_token, workspace, project, value):
+        data = {"name": "Not created", "external_source": "github", "external_id": value}
+        assert _put(api_token, workspace, project, data).status_code == status.HTTP_400_BAD_REQUEST
+        assert not Issue.objects.filter(project=project).exists()
 
     @pytest.mark.django_db
     def test_put_still_creates_a_new_work_item(self, api_token, workspace, project):

@@ -19,6 +19,7 @@ from rest_framework import status
 from rest_framework.response import Response
 
 # Module imports
+from plane.atpp.legacy import reject_reserved, save_intake
 from ..base import BaseViewSet
 from plane.app.permissions import allow_permission, ROLE
 from plane.db.models import (
@@ -228,6 +229,8 @@ class IntakeIssueViewSet(BaseViewSet):
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])
     def create(self, request, slug, project_id):
+        reject_reserved(request.data)
+        reject_reserved(request.data.get("issue"))
         if not request.data.get("issue", {}).get("name", False):
             return Response({"error": "Name is required"}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -381,6 +384,8 @@ class IntakeIssueViewSet(BaseViewSet):
 
         # Get issue data
         issue_data = request.data.pop("issue", False)
+        reject_reserved(issue_data)
+        reject_reserved(request.data)
         issue_serializer = None
         issue = None
         issue_current_instance = None
@@ -436,10 +441,9 @@ class IntakeIssueViewSet(BaseViewSet):
             if not intake_serializer.is_valid():
                 return Response(intake_serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-        # Both serializers are valid, now save them
+        # The status change may itself transition the item. Roll back both or neither.
+        intake_issue = save_intake(intake_issue, issue_serializer, intake_serializer)
         if issue_serializer:
-            issue_serializer.save()
-
             # Check if the update is a migration description update
             is_migration_description_update = skip_activity and is_description_update
             # Log all the updates
@@ -465,7 +469,6 @@ class IntakeIssueViewSet(BaseViewSet):
                     )
 
         if intake_serializer:
-            intake_serializer.save()
             # create a activity for status change
             issue_activity.delay(
                 type="intake.activity.created",

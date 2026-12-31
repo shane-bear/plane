@@ -16,6 +16,7 @@ from plane.utils.openapi import CURSOR_PARAMETER, PER_PAGE_PARAMETER, USER_EXAMP
 
 
 class UserEndpoint(BaseAPIView):
+    atpp_endpoint = True
     serializer_class = UserLiteSerializer
     model = User
 

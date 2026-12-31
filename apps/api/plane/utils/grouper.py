@@ -138,7 +138,9 @@ def issue_on_results(
         original_list.append(sub_group_by)
 
     required_fields.extend(original_list)
-    return list(issues.values(*required_fields))
+    from plane.atpp.legacy import web_rows
+
+    return web_rows(issues, required_fields)
 
 
 def issue_group_values(

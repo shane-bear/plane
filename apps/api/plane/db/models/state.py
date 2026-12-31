@@ -3,13 +3,14 @@
 # See the LICENSE file for details.
 
 # Django imports
-from django.db import models
+from django.db import models, transaction
 from django.template.defaultfilters import slugify
 from django.db.models import Q
 
 # Module imports
 from .project import ProjectBaseModel
-from plane.db.mixins import SoftDeletionManager
+from plane.atpp.guards import LiveManager, AllManager, protect_state
+
 
 class StateGroup(models.TextChoices):
     BACKLOG = "backlog", "Backlog"
@@ -62,14 +63,14 @@ DEFAULT_STATES = [
 ]
 
 
-class StateManager(SoftDeletionManager):
+class StateManager(LiveManager):
     """Default manager - excludes triage states"""
 
     def get_queryset(self):
         return super().get_queryset().exclude(group=StateGroup.TRIAGE.value)
 
 
-class TriageStateManager(SoftDeletionManager):
+class TriageStateManager(LiveManager):
     """Manager for triage states only"""
 
     def get_queryset(self):
@@ -93,7 +94,8 @@ class State(ProjectBaseModel):
     external_id = models.CharField(max_length=255, blank=True, null=True)
 
     objects = StateManager()
-    all_state_objects = models.Manager()
+    all_state_objects = AllManager()
+    all_objects = AllManager()
     triage_objects = TriageStateManager()
 
     def __str__(self):
@@ -114,7 +116,9 @@ class State(ProjectBaseModel):
         db_table = "states"
         ordering = ("sequence",)
 
+    @transaction.atomic(using="default")
     def save(self, *args, **kwargs):
+        protect_state(self, kwargs)
         self.slug = slugify(self.name)
         if self._state.adding:
             # Get the maximum sequence value from the database

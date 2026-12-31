@@ -9,6 +9,8 @@ from rest_framework import serializers
 import re
 
 # Module imports
+from plane.atpp.core import project_contract
+from plane.atpp.legacy import OrdinaryInput
 from .base import BaseSerializer, DynamicBaseSerializer
 from django.db.models import Max
 from plane.app.serializers.workspace import WorkspaceLiteSerializer
@@ -29,7 +31,7 @@ from plane.utils.content_validator import (
 )
 
 
-class ProjectSerializer(BaseSerializer):
+class ProjectSerializer(OrdinaryInput, BaseSerializer):
     workspace_detail = WorkspaceLiteSerializer(source="workspace", read_only=True)
     inbox_view = serializers.BooleanField(read_only=True, source="intake_view")
 
@@ -143,6 +145,11 @@ class ProjectLiteSerializer(BaseSerializer):
 
 
 class ProjectListSerializer(DynamicBaseSerializer):
+    atpp_contract = serializers.SerializerMethodField()
+
+    def get_atpp_contract(self, obj):
+        return project_contract(obj)["atpp_contract"]
+
     is_favorite = serializers.BooleanField(read_only=True)
     sort_order = serializers.FloatField(read_only=True)
     member_role = serializers.IntegerField(read_only=True)

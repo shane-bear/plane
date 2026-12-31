@@ -4,6 +4,7 @@
 
 # Python imports
 import json
+from functools import partial
 
 # Django imports
 from django.utils import timezone
@@ -11,6 +12,7 @@ from django.core import serializers
 from django.core.serializers.json import DjangoJSONEncoder
 from django.contrib.postgres.aggregates import ArrayAgg
 from django.contrib.postgres.fields import ArrayField
+from django.db import transaction
 from django.db.models import Q, UUIDField, Value, Subquery, OuterRef
 from django.db.models.functions import Coalesce
 from django.utils.decorators import method_decorator
@@ -40,9 +42,14 @@ from plane.db.models import (
     WorkspaceMember,
 )
 from .. import BaseViewSet
+from plane.atpp.core import fail, lock_project, lock_sequence
 from plane.bgtasks.issue_activities_task import issue_activity
 from plane.utils.issue_filters import issue_filters
 from plane.utils.host import base_host
+
+
+def publish_after_conversion(**kwargs):
+    transaction.on_commit(partial(issue_activity.delay, **kwargs), using="default", robust=True)
 
 
 def can_write_project(user, slug, project_id):
@@ -246,6 +253,7 @@ class WorkspaceDraftIssueViewSet(BaseViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @allow_permission(allowed_roles=[ROLE.ADMIN, ROLE.MEMBER], level="WORKSPACE")
+    @transaction.atomic(using="default")
     def create_draft_to_issue(self, request, slug, draft_id):
         # Drafts are private to their creator; scope the lookup to the owner so a
         # workspace member cannot convert/steal/delete another user's draft
@@ -270,6 +278,16 @@ class WorkspaceDraftIssueViewSet(BaseViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        project = lock_project(draft_issue.project_id, slug)
+        lock_sequence(project.pk)
+        draft_issue = (
+            DraftIssue.objects.select_for_update()
+            .filter(pk=draft_id, created_by=request.user, project=project, workspace_id=project.workspace_id)
+            .first()
+        )
+        if not draft_issue or not can_write_project(request.user, slug, project.pk):
+            fail("not_found", 404)
+
         # The cycle and modules must belong to the draft's project (400 otherwise).
         DraftIssueCreateSerializer.check_cycle_and_modules(
             request.data.get("cycle_id"),
@@ -290,7 +308,7 @@ class WorkspaceDraftIssueViewSet(BaseViewSet):
         if serializer.is_valid():
             serializer.save()
 
-            issue_activity.delay(
+            publish_after_conversion(
                 type="issue.activity.created",
                 requested_data=json.dumps(self.request.data, cls=DjangoJSONEncoder),
                 actor_id=str(request.user.id),
@@ -312,7 +330,7 @@ class WorkspaceDraftIssueViewSet(BaseViewSet):
                     updated_by_id=draft_issue.updated_by_id,
                 )
                 # Capture Issue Activity
-                issue_activity.delay(
+                publish_after_conversion(
                     type="cycle.activity.created",
                     requested_data=None,
                     actor_id=str(self.request.user.id),
@@ -347,7 +365,7 @@ class WorkspaceDraftIssueViewSet(BaseViewSet):
                 )
                 # Update the activity
                 _ = [
-                    issue_activity.delay(
+                    publish_after_conversion(
                         type="module.activity.created",
                         requested_data=json.dumps({"module_id": str(module)}),
                         actor_id=str(request.user.id),
