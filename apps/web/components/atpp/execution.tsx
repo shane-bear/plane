@@ -115,6 +115,7 @@ export function ExecutionPanel({ client, policy, snapshot, disabled, onBusy, onU
                 disabled={disabled}
                 required={!lists.has(k) || k === "authors"}
                 defaultValue={k === "candidate" ? snapshot.acceptance.candidate : undefined}
+                // i18n-ignore: UUID list syntax; the protocol requires ASCII commas in every locale.
                 placeholder={lists.has(k) ? "UUID, UUID" : undefined}
               />
             )}
