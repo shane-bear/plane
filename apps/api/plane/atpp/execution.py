@@ -53,6 +53,13 @@ def relation_gap(issue):
     return None
 
 
+def valid_members(project, roster, flow):
+    required = {roster["pm"], roster["producer"], flow["approval"]["signer"]}
+    if team := flow["assignment"]:
+        required.update([team["lead"], team["validator"], *team["observers"], *team["collaborators"]])
+    return members(project, required) == required
+
+
 def guards(issue, policy, flow, revision, grade):
     return {
         "item": str(issue.pk),
@@ -212,10 +219,8 @@ def execution(request, project, ref):
     ):
         fail("unmapped_state", 409)
     if request.method == "GET":
-        if flow["approval"]["valid"]:
-            required = {r["pm"], r["producer"], flow["approval"]["signer"]}
-            if members(project, required) != required:
-                gap = gap or "invalid_member"
+        if flow["approval"]["valid"] and not valid_members(project, r, flow):
+            gap = gap or "invalid_member"
         history = [
             {
                 **receipt(e),
@@ -264,10 +269,7 @@ def execution(request, project, ref):
             timezone.now().isoformat(),
         )
         if (target in LIVE and flow["approval"]["valid"] and action not in ("hold", "release")) or target == "Done":
-            required = {r["pm"], r["producer"], flow["approval"]["signer"]}
-            if t := flow["assignment"]:
-                required.update([t["lead"], t["validator"], *t["observers"], *t["collaborators"]])
-            expect(members(project, required) == required, "invalid_member")
+            expect(valid_members(project, r, flow), "invalid_member")
         persist_state(issue, policy, target, request.user, event_id)
         revision += 1
     event = events.create(

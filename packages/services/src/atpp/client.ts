@@ -17,6 +17,14 @@ export class AtppError extends Error {
   }
 }
 
+export type ExecutionFailure = { status: "error"; code: string } | { status: "unconfirmed"; requestId: string };
+
+export function executionFailure(error: unknown, requestId: string): ExecutionFailure {
+  if (error instanceof AtppError && error.status && error.status < 500 && error.message !== "write_unconfirmed")
+    return { status: "error", code: error.message };
+  return { status: "unconfirmed", requestId };
+}
+
 type Page<T> = {
   pagination: string;
   count: number;
@@ -296,7 +304,10 @@ export class AtppClient {
       result.item === item.id && result.request_id === requestId && result.id && result.late === false,
       "write_unconfirmed"
     );
-    const updated = await this.execution(policy, item.id);
+    // Once PATCH has returned a receipt, even a 4xx on the read-back is not a write rejection.
+    const updated = await this.execution(policy, item.id).catch(() => {
+      throw new AtppError("write_unconfirmed");
+    });
     requireMatch(
       updated.history.some((e) => e.id === result.id && e.request_id === requestId && e.action === action && !e.late),
       "write_unconfirmed"

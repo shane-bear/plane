@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TAtppAssessment, TAtppInputs, TAtppItem, TAtppPolicy } from "@plane/types";
 import { atppInputs, atppQueue, canAtpp, compareAtppItems, estimateAtpp } from "./assessment";
-import { ATPP_READ, AtppClient, checkAtppProjection } from "./client";
+import { ATPP_READ, AtppClient, checkAtppProjection, executionFailure } from "./client";
 
 it("accepts ordinary legacy cards but requires a primary echo on native grouped cards and project settings", () => {
   const grouped = { results: { high: { results: [{ id: "item", atpp: null }] } } };
@@ -382,11 +382,15 @@ describe("ATPP session boundary", () => {
   });
 });
 
-it("reads a pilot ticket by number in one work-item GET after policy discovery", async () => {
+describe("execution overview and write recovery", () => {
   const pilot = { ...policy, execution_states: { Submitted: state } };
   const overview = {
     item,
-    guard: { item: item.id, state, policy_revision: 3 },
+    guard: { item: item.id, state, policy_revision: 3, basis_revision: 1 },
+    fields: { approve: "points" },
+    next: { action: "approve", owner: "producer" },
+    dispatch: { eligible: false, reasons: [] },
+    gap: null,
     state: { id: state, name: "Submitted" },
     complete: true,
     history: [],
@@ -395,16 +399,60 @@ it("reads a pilot ticket by number in one work-item GET after policy discovery",
     hierarchy: {},
     dependencies: {},
     estimate: null,
-    approval: {},
+    approval: { budget: { rounds_used: 0, max_rounds: 1 } },
     holds: {},
     resolution: null,
     acceptance: {},
   };
-  const fetcher = route(json(pilot), json(overview));
-  const result = await client.execution(await client.policy(), "RIDE-17");
-  expect(result.item.id).toBe(item.id);
-  expect(fetcher).toHaveBeenCalledTimes(2);
-  expect(fetcher.mock.calls[1][0]).toContain("work-items/RIDE-17/execution/");
-  route(json({ ...overview, role: undefined }));
-  await expect(client.execution(pilot, item.id)).rejects.toThrow("projection_incomplete");
+  const requestId = "40000000-0000-4000-8000-000000000001";
+  const submit = () =>
+    client
+      .execute(pilot, overview, "approve", { points: 3 }, requestId)
+      .catch((error) => executionFailure(error, requestId));
+
+  it("reads a pilot ticket by number in one work-item GET after policy discovery", async () => {
+    const fetcher = route(json(pilot), json(overview));
+    const result = await client.execution(await client.policy(), "RIDE-17");
+    expect(result.item.id).toBe(item.id);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls[1][0]).toContain("work-items/RIDE-17/execution/");
+    route(json({ ...overview, role: undefined }));
+    await expect(client.execution(pilot, item.id)).rejects.toThrow("projection_incomplete");
+  });
+
+  it.each([
+    [400, "invalid_input"],
+    [403, "not_authorized"],
+    [409, "execution_conflict"],
+    [409, "budget_exhausted"],
+    [409, "on_hold"],
+  ] as const)("exposes a definite PATCH rejection: %i %s", async (status, code) => {
+    const fetcher = route(json(pilot), json({ code }, status));
+    await expect(submit()).resolves.toEqual({ status: "error", code });
+    expect(fetcher.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "PATCH"]);
+  });
+
+  it.each(["write_unconfirmed", "server", "network", "read-back"] as const)(
+    "keeps the request ID after %s and refreshes without resubmitting",
+    async (scenario) => {
+      const fetcher = route(json(pilot));
+      if (scenario === "network") fetcher.mockRejectedValueOnce(new TypeError("offline"));
+      else if (scenario === "read-back")
+        fetcher
+          .mockResolvedValueOnce(json({ item: item.id, request_id: requestId, id: "receipt", late: false }))
+          .mockResolvedValueOnce(json({ code: "not_authorized" }, 403));
+      else fetcher.mockResolvedValueOnce(json({ code: scenario }, scenario === "server" ? 503 : 409));
+      await expect(submit()).resolves.toEqual({ status: "unconfirmed", requestId });
+      const fresh = { ...overview, guard: { ...overview.guard, basis_revision: 2 } };
+      fetcher.mockResolvedValueOnce(json(pilot)).mockResolvedValueOnce(json(fresh));
+      await expect(client.execution(await client.policy(), item.id)).resolves.toEqual(fresh);
+      expect(fetcher.mock.calls.map(([, init]) => init?.method)).toEqual([
+        "GET",
+        "PATCH",
+        ...(scenario === "read-back" ? ["GET"] : []),
+        "GET",
+        "GET",
+      ]);
+    }
+  );
 });

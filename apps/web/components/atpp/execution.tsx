@@ -17,7 +17,7 @@ type Props = {
   disabled: boolean;
   onBusy: () => void;
   onUpdate: (next: ExecutionOverview) => void;
-  onError: () => void;
+  onError: (error: unknown, requestId: string) => void;
 };
 
 const lists = new Set(["authors", "collaborators", "observers"]);
@@ -29,7 +29,6 @@ export function ExecutionPanel({ client, policy, snapshot, disabled, onBusy, onU
   const { t } = useTranslation();
   const { approval, dispatch, next, fields } = snapshot;
   const [op, select] = useState(Object.hasOwn(fields, next.action) ? next.action : "");
-  const [requestId, setRequestId] = useState("");
   const keys = fields[op]?.split(" ") ?? [];
   return (
     <section className="grid gap-3 rounded-lg border border-subtle p-3">
@@ -72,12 +71,11 @@ export function ExecutionPanel({ client, policy, snapshot, disabled, onBusy, onU
                   : value;
           }
           const id = crypto.randomUUID();
-          setRequestId(id);
           onBusy();
           try {
             onUpdate(await client.execute(policy, snapshot, op, data, id));
-          } catch {
-            onError();
+          } catch (error) {
+            onError(error, id);
           }
         }}
       >
@@ -124,7 +122,6 @@ export function ExecutionPanel({ client, policy, snapshot, disabled, onBusy, onU
         <button className={action} type="submit" disabled={!op || disabled}>
           {t("confirm")} · {op}
         </button>
-        {requestId && <code>{requestId}</code>}
       </form>
     </section>
   );

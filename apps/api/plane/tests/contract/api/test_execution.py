@@ -95,15 +95,15 @@ class Pilot:
             human_required=signer == 0,
         )
 
-    def assign(self, lead=3, validator=4, observer=5, reason="initial", status=200):
-        self.do(
+    def assign(self, lead=3, validator=4, observer=5, reason="initial", status=200, collaborators=()):
+        return self.do(
             2,
             "assign",
             status,
             lead=self.ids[lead],
             validator=self.ids[validator],
             observers=[self.ids[observer]],
-            collaborators=[],
+            collaborators=[self.ids[i] for i in collaborators],
             group_ref="manual:1",
             write_scope="route",
             handover=reason,
@@ -289,6 +289,25 @@ def test_play_and_guarded_writers(pilot):
     assert p.read()["complete"] is False
     p.send(0, sign, 409)
     assert not ExecutionEvent.objects.filter(command__action="sign").exists()
+
+
+@pytest.mark.parametrize("member", [3, 4, 5, 6], ids=["lead", "validator", "observer", "collaborator"])
+def test_inactive_assignment_member_blocks_overview_and_write(pilot, member):
+    p = pilot
+    p.create()
+    p.approve()
+    p.do(2, "claim", reason="ready")
+    p.assign(collaborators=(6,))
+    before = p.read()
+    assert before["complete"] and before["next"]["action"] == "accept"
+
+    ProjectMember.objects.filter(project=p.p, member=p.users[member]).update(is_active=False)
+    after = p.read()
+    assert after["complete"] is False and after["gap"] == "invalid_member"
+    assert not after["dispatch"]["eligible"] and after["dispatch"]["reasons"] == ["invalid_member"]
+    assert after["next"] == {"action": "review_blockers", "owner": "pm"}
+    rejected = p.assign(collaborators=(6,), reason="handover", status=409)
+    assert rejected["code"] == "invalid_member" and p.read()["guard"] == before["guard"]
 
 
 def test_out_of_phase_not_dispatched(pilot):
