@@ -61,7 +61,8 @@ def main(argv: list[str] | None = None) -> int:
         legacy = args.pop("format", "agent-v1") == "legacy"
         if legacy:
             require(
-                operation in READS and not {"history", "activities", "discussions"} & args.keys(), "invalid_arguments"
+                operation in READS - {"overview"} and not {"history", "activities", "discussions"} & args.keys(),
+                "invalid_arguments",
             )
             require(operation == "show" or "comments" not in args, "invalid_arguments")
             if operation == "show":

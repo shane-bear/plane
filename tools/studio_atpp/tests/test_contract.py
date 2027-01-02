@@ -696,7 +696,7 @@ class Command(Case):
             "checkout": str(self.root),
             "profile": str(path),
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-            "release": "1.0.0",
+            "release": "1.1.0",
             "phase_file": str(self.root / "phase.json"),
         }
         host = {

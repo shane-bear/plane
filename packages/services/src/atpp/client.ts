@@ -17,6 +17,14 @@ export class AtppError extends Error {
   }
 }
 
+export type ExecutionFailure = { status: "error"; code: string } | { status: "unconfirmed"; requestId: string };
+
+export function executionFailure(error: unknown, requestId: string): ExecutionFailure {
+  if (error instanceof AtppError && error.status && error.status < 500 && error.message !== "write_unconfirmed")
+    return { status: "error", code: error.message };
+  return { status: "unconfirmed", requestId };
+}
+
 type Page<T> = {
   pagination: string;
   count: number;
@@ -49,6 +57,20 @@ const timestamp = (s: string) =>
 
 // Session traffic only. The supplied base URL is the configured Plane API, not
 // a link returned by a page or taken from a work item. No write retries.
+export type ExecutionOverview = {
+  item: TAtppItem;
+  guard: { item: string; policy_revision: number; basis_revision: number; state: string };
+  complete: boolean;
+  gap: string | null;
+  state: { name: string; id: string };
+  approval: { budget: { rounds_used: number; max_rounds: number } };
+  acceptance: { candidate?: string };
+  dispatch: { eligible: boolean; reasons: string[] };
+  next: { action: string; owner: string | null };
+  fields: Record<string, string>;
+  history: { id: string; request_id: string; action: string; by: string; late: boolean }[];
+};
+
 export class AtppClient {
   private readonly root: string;
   constructor(
@@ -224,6 +246,73 @@ export class AtppClient {
       (i) => i.state_revision >= minState && (i.atpp?.revision ?? 0) >= minAssessment
     );
     return this.validateItem(policy, item, id);
+  }
+  async execution(policy: TAtppPolicy, ref: string, minAssessment = 0, minState = 1) {
+    requireMatch(canAtpp(this.validatePolicy(policy), "history") && policy.execution_states, "unsupported_contract");
+    const snapshot = await this.request<ExecutionOverview>(this.itemPath(ref) + "execution/");
+    const { item, guard, state } = snapshot;
+    this.validateItem(policy, item);
+    requireMatch(
+      (ref === item.id || ref === policy.identifier + "-" + item.sequence_id) &&
+        guard.item === item.id &&
+        guard.policy_revision === item.policy_revision &&
+        state.id === item.state &&
+        guard.state === item.state &&
+        policy.execution_states?.[state.name] === state.id &&
+        item.state_revision >= minState &&
+        (item.atpp?.revision ?? 0) >= minAssessment &&
+        [
+          "atpp",
+          "state",
+          "role",
+          "hierarchy",
+          "dependencies",
+          "estimate",
+          "approval",
+          "holds",
+          "resolution",
+          "acceptance",
+        ].every((key) => Object.hasOwn(snapshot, key)) &&
+        Array.isArray(snapshot.history) &&
+        typeof snapshot.complete === "boolean" &&
+        (snapshot.complete || snapshot.dispatch.eligible === false)
+    );
+    return snapshot;
+  }
+  async execute(
+    policy: TAtppPolicy,
+    snapshot: ExecutionOverview,
+    action: string,
+    data: Record<string, unknown>,
+    requestId: string
+  ) {
+    await this.authorize(policy, "create");
+    const { item, guard } = snapshot;
+    requireMatch(
+      guard.item === item.id &&
+        item.project === this.project &&
+        guard.policy_revision === policy.atpp_contract.policy_revision &&
+        Object.hasOwn(snapshot.fields, action),
+      "policy_conflict"
+    );
+    const result = await this.request<{ item: string; request_id: string; id: string; late: boolean }>(
+      this.itemPath(item.id) + "execution/",
+      "PATCH",
+      { guard, action, data, request_id: requestId }
+    );
+    requireMatch(
+      result.item === item.id && result.request_id === requestId && result.id && result.late === false,
+      "write_unconfirmed"
+    );
+    // Once PATCH has returned a receipt, even a 4xx on the read-back is not a write rejection.
+    const updated = await this.execution(policy, item.id).catch(() => {
+      throw new AtppError("write_unconfirmed");
+    });
+    requireMatch(
+      updated.history.some((e) => e.id === result.id && e.request_id === requestId && e.action === action && !e.late),
+      "write_unconfirmed"
+    );
+    return updated;
   }
   private async pages<T extends { id: string }>(
     policy: TAtppPolicy,

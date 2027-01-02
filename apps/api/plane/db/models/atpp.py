@@ -69,3 +69,31 @@ class PolicyEvent(AuditEvent):
     class Meta:
         db_table = "project_policy_events"
         constraints = [models.UniqueConstraint(fields=["project", "revision"], name="policy_revision_unique")]
+
+
+class ExecutionPolicy(models.Model):
+    """Opt-in only. Provisioned for a new isolated project, never inferred from its state names."""
+
+    project = models.OneToOneField("db.Project", primary_key=True, on_delete=models.CASCADE)
+    roster = models.JSONField()
+    states = models.JSONField()
+    decision_ref = models.TextField()
+
+
+class ExecutionEvent(AuditEvent):
+    """The last accepted snapshot is current. Receipts survive later rounds and changes of mandate."""
+
+    project = models.ForeignKey("db.Project", on_delete=models.CASCADE)
+    issue = models.ForeignKey("db.Issue", on_delete=models.CASCADE)
+    request_id = models.UUIDField()
+    command = models.JSONField()
+    snapshot = models.JSONField()
+    late = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["project", "actor", "request_id"], name="execution_request_once"),
+            models.UniqueConstraint(
+                fields=["issue", "revision"], condition=models.Q(late=False), name="execution_version_once"
+            ),
+        ]

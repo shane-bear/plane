@@ -9,11 +9,13 @@ import { observer } from "mobx-react";
 import { useLocation, useParams } from "react-router";
 import { API_BASE_URL } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
-import { AtppClient, AtppError, canAtpp } from "@plane/services";
+import { AtppClient, AtppError, canAtpp, executionFailure } from "@plane/services";
+import type { ExecutionFailure } from "@plane/services";
 import type { TAtppEvent, TAtppInputs, TAtppItem, TAtppPolicy } from "@plane/types";
 import { useUser } from "@/hooks/store/user";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { action, atppName } from "./common";
+import { ExecutionPanel } from "./execution";
 import { AssessmentFacts, AssessmentForm } from "./assessment-form";
 import { ATPP_CHANGED, ATPP_OPEN } from "./events";
 import type { TAtppTarget } from "./events";
@@ -43,11 +45,16 @@ type Snapshot = {
   states: Awaited<ReturnType<AtppClient["states"]>>;
   history?: TAtppEvent[];
   historyFailed?: boolean;
+  execution?: Awaited<ReturnType<AtppClient["execution"]>>;
 };
 async function load(client: AtppClient, target: TAtppTarget): Promise<Snapshot> {
   const policy = await client.policy(target.policyRevision);
   if (!canAtpp(policy, "read")) throw new AtppError("unsupported_contract");
   if (!target.issueId) return { policy, states: await client.states(policy) };
+  if (policy.execution_states && canAtpp(policy, "history")) {
+    const execution = await client.execution(policy, target.issueId, target.minimum, target.stateRevision);
+    return { policy, item: execution.item, states: [], execution };
+  }
   const item = await client.detail(policy, target.issueId, true, target.minimum, target.stateRevision);
   const snapshot: Snapshot = { item, policy, states: [] };
   if (canAtpp(policy, "history")) {
@@ -67,6 +74,8 @@ function Drawer({ target, close }: { target: TAtppTarget; close: () => void }) {
   const [status, setStatus] = useState<
     "saving" | "conflict" | "error" | "unsupported" | "unconfirmed" | "success" | "loading"
   >("loading");
+  const [failure, setFailure] = useState<ExecutionFailure>();
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [controller] = useState(() => new AbortController());
   const [client] = useState(
     () => new AtppClient(API_BASE_URL, target.workspaceSlug, target.projectId, controller.signal)
@@ -98,8 +107,32 @@ function Drawer({ target, close }: { target: TAtppTarget; close: () => void }) {
   const { policy, item, history, historyFailed, states = [] } = snapshot ?? {};
   const [saved, setSaved] = useState(false);
   const [showHistory, setShowHistory] = useState<boolean>();
+  const refreshExecution = async () => {
+    if (!failure || !snapshot?.execution || status === "loading" || status === "saving") return;
+    setStatus("loading");
+    setRefreshFailed(false);
+    try {
+      const fresh = await load(client, {
+        ...target,
+        issueId: snapshot.execution.item.id,
+        minimum: snapshot.execution.item.atpp?.revision,
+        stateRevision: snapshot.execution.item.state_revision,
+        policyRevision: snapshot.policy.atpp_contract.policy_revision,
+      });
+      if (!fresh.execution) throw new AtppError("unsupported_contract");
+      setSnapshot(fresh);
+      // A fresh overview permits a new manual decision, not an automatic retry or proof of the last write.
+      if (failure.status === "error") setFailure(undefined);
+      setStatus("success");
+    } catch {
+      setRefreshFailed(true);
+      setStatus(failure.status);
+    }
+  };
   const save = async (input: TAtppInputs, reason: string, confirm: boolean, name: string, state: string) => {
     if (!policy || status === "saving") return;
+    setFailure(undefined);
+    setRefreshFailed(false);
     setStatus("saving");
     try {
       const result = item
@@ -180,6 +213,7 @@ function Drawer({ target, close }: { target: TAtppTarget; close: () => void }) {
     canAtpp(policy, item ? "regrade" : "create") &&
     (!item?.atpp || item.atpp.rules_version === policy.atpp_contract.rules_version);
   const blocked =
+    status === "loading" ||
     status === "conflict" ||
     status === "unconfirmed" ||
     status === "unsupported" ||
@@ -236,6 +270,49 @@ function Drawer({ target, close }: { target: TAtppTarget; close: () => void }) {
               </p>
             ))}
           </section>
+        )}
+        {failure && snapshot?.execution && (
+          <div className="grid gap-2" role="alert">
+            {failure.status === "error" ? (
+              <code>{failure.code}</code>
+            ) : (
+              <p>
+                {t("atpp.history")} · <code>{failure.requestId}</code>
+              </p>
+            )}
+            {refreshFailed && <p>{t("atpp.unsupported")}</p>}
+            <button
+              type="button"
+              className={action}
+              disabled={status === "loading" || status === "saving"}
+              onClick={refreshExecution}
+            >
+              {t("refresh_status")}
+            </button>
+          </div>
+        )}
+        {policy && snapshot?.execution && (
+          <ExecutionPanel
+            key={snapshot.execution.guard.basis_revision}
+            client={client}
+            policy={policy}
+            snapshot={snapshot.execution}
+            disabled={blocked}
+            onBusy={() => {
+              setFailure(undefined);
+              setRefreshFailed(false);
+              setStatus("saving");
+            }}
+            onError={(error, requestId) => {
+              const result = executionFailure(error, requestId);
+              setFailure(result);
+              setStatus(result.status);
+            }}
+            onUpdate={(execution) => {
+              setSnapshot({ policy, execution, item: execution.item, states: [] });
+              setStatus("success");
+            }}
+          />
         )}
         {historyFailed && (
           <p role="alert">

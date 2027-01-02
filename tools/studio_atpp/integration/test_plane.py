@@ -377,3 +377,63 @@ def test_standard_five_bands_preserve_order_and_never_infer_native_grades(games)
     assert [row["priority"] for row in report["items"]] == ["none", "low", "medium", "high", "urgent"]
     assert all(row["assessment"] == {"source": "standard"} for row in report["items"])
     assert not AssessmentEvent.objects.exists()
+
+
+def test_live_execution_overview_and_approval(games):
+    from plane.atpp.execution_policy import STATES, configure
+    from studio_atpp.config import EXECUTION_STATES
+
+    binding = games[0]
+    project = Project.objects.get(pk=binding.profile["project_id"])
+    current = State.objects.get(project=project, name="Verify")
+    current.name = "In Review"
+    current.save()
+    for name, group in STATES.items():
+        State.objects.get_or_create(project=project, name=name, defaults={"group": group})
+    pm = User.objects.create(email=f"{uuid4()}@invalid.test", username=str(uuid4()), is_active=True)
+    WorkspaceMember.objects.create(workspace=project.workspace, member=pm, role=15)
+    ProjectMember.objects.create(project=project, member=pm, role=15)
+    project.refresh_from_db()
+    configure(
+        project.id,
+        project.policy_revision,
+        {
+            "owner": binding.actor,
+            "people": [binding.actor],
+            "producer": binding.actor,
+            "pm": str(pm.pk),
+            "workers": [],
+            "signers": [binding.actor],
+            "max_rounds": 2,
+            "human_only": True,
+        },
+        "fixture:owner",
+    )
+    binding = replace(binding, profile={**binding.profile, "execution_states": EXECUTION_STATES})
+    doctor = read(binding, "doctor")
+    assert doctor["execution_ready"] and doctor["states"]["initial"] == doctor["states"]["submitted"]
+    write(binding, "add", {**NEW, "atpp": {**BUG, "probability": "P1"}})
+    calls = []
+
+    def count(method, url, *args):
+        calls.append((method, url))
+        return request(method, url, *args)
+
+    snapshot = read(binding, "overview", ref="RIDE-1", transport=count)["overview"]
+    assert len(calls) == 4 and sum("work-items" in url for _, url in calls) == 1
+    assert snapshot["state"]["name"] == "Submitted" and snapshot["next"]["action"] == "approve"
+    approval = dict(
+        consensus="expert:1",
+        scope="route",
+        design_ref="route:1",
+        criteria="control",
+        stop="budget",
+        estimate_basis="input",
+        points=3,
+        max_rounds=2,
+        signer=binding.actor,
+        playtest=False,
+        human_required=True,
+    )
+    result = write(binding, "execute", {"action": "approve", "guard": snapshot["guard"], "data": approval}, "RIDE-1")
+    assert result["overview"]["dispatch"]["eligible"] and result["overview"]["state"]["name"] == "Open"

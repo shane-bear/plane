@@ -11,14 +11,15 @@ from typing import Any
 
 from .actions import Action
 from .config import VERSION, Binding, Data, Problem, require, resolve
+from .execution import execute, read
 from .intent import MUTATIONS
 from .reader import Reader, plain_text
 from .wire import Transport, request
 
 __version__ = VERSION
 __all__ = ["Binding", "resolve", "run", "portfolio", "legacy_result"]
-READS = {"doctor", "list", "show", "lookup", "search"}
-WRITES = MUTATIONS | {"recover", "resume"}
+READS = {"overview", "doctor", "list", "show", "lookup", "search"}
+WRITES = MUTATIONS | {"execute", "recover", "resume"}
 COMMANDS = READS | WRITES | {"portfolio"}
 
 
@@ -137,6 +138,13 @@ def run(
                 if operation == "doctor":
                     require(ref is None and not options)
                     result.update(report)
+                elif operation == "overview":
+                    require(ref and not options)
+                    snapshot = read(reader, ref)
+                    result.update(overview=snapshot, complete=snapshot["complete"])
+                elif operation == "execute":
+                    require(ref and data)
+                    execute(reader, ref, data, mode, operation_id, intent, result)
                 elif operation in WRITES:
                     action = Action(reader)
                     result.update(

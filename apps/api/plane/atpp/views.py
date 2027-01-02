@@ -12,6 +12,7 @@ from plane.authentication.session import BaseSessionAuthentication
 
 from .access import discovery, scoped, update_policy
 from .core import fail, require_capability
+from .execution import execution
 
 
 class ContractView(BaseAPIView):
@@ -27,6 +28,8 @@ class ContractView(BaseAPIView):
         project = scoped(request, slug, project_id, operation)
         if self.resource == "policy":
             return Response(discovery(request, project))
+        if self.resource == "execution":
+            return execution(request, project, pk)
         if self.resource == "states":
             return reads.states(request, project)
         if self.resource == "comments":
@@ -56,6 +59,8 @@ class ContractView(BaseAPIView):
             fail("invalid_input")
         if self.resource == "policy":
             return update_policy(request, scoped(request, slug, project_id, "policy"))
+        if self.resource == "execution":
+            return execution(request, scoped(request, slug, project_id, "history"), pk)
         operation = "regrade" if "atpp" in request.data else "state_cas"
         return changes.update(request, scoped(request, slug, project_id, operation), pk)
 
@@ -83,6 +88,7 @@ def routes(view):
                 route(alias + "/", "items", "get", "post"),
                 route(item, "item", "get", "patch"),
                 route(item + "comments/", "comments", "get", "post"),
+                route(alias + "/<str:pk>/execution/", "execution", "get", "patch"),
                 route(item + "history/", "history", "get"),
             ]
         )
