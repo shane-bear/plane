@@ -176,6 +176,10 @@ def protect_issue(issue, kwargs):
             issue._original_values["state_id"] = old.state_id
         if "priority" in changed:
             _guard_band(issue, old, project)
+    if changed & LIFECYCLE and not project.deleted_at:
+        from .execution_policy import guard
+
+        guard(issue, project)
     if "state_id" in changed and issue.state_id is not None:
         if not State.all_state_objects.filter(pk=issue.state_id, project=project, deleted_at__isnull=True).exists():
             fail("unmapped_state")

@@ -62,6 +62,7 @@ class Reader:
         self.policy = 0
         self.phase: Data = {}
         self.phase_match = False
+        self.execution = False
 
     def identity(self) -> None:
         me = self.wire.get("users/me/", allow_legacy=self.legacy)
@@ -135,9 +136,29 @@ class Reader:
 
         catalog = scan(self.wire, self.project + "states/", self.policy, check, order="id")
         self.states = {s["id"]: s for s in catalog}
-        for alias, spec in self.profile["states"].items():
+        self.execution = "execution_states" in detail
+        aliases = self.profile["states"]
+        if self.execution:
+            aliases = self.profile.get("execution_states", {})
+            self.available.difference_update({"state_cas", "transition_note"})
+        for alias, spec in aliases.items():
             matches = [s["id"] for s in catalog if s["name"] == spec["name"] and s["group"] == spec["group"]]
             self.mapping[alias] = matches[0] if len(matches) == 1 else None
+        if self.execution:
+            # An enabled project never falls back to a legacy name or group.
+            actual = {spec["name"]: self.mapping[key] for key, spec in aliases.items()}
+            if (
+                not aliases
+                or len(catalog) != len(aliases)
+                or not all(actual.values())
+                or actual != detail["execution_states"]
+            ):
+                self.warnings.add("unmapped_state")
+                self.available.intersection_update({"read", "filter", "history", "stable"})
+                self.execution = False
+            else:
+                self.mapping["initial"] = self.mapping["submitted"]
+            report["execution_ready"] = self.execution
         report.update(
             schema_version=1,
             rules_version=contract.get("rules_version"),

@@ -26,6 +26,7 @@ export type TAtppContract = {
   capabilities: TAtppAction[];
 };
 export type TAtppPolicy = {
+  execution_states?: Record<string, string>;
   id: string;
   identifier: string;
   workspace_slug: string;

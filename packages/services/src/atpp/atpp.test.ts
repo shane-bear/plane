@@ -381,3 +381,30 @@ describe("ATPP session boundary", () => {
     await expect(client.history(policy, item)).rejects.toThrow("scan_incomplete");
   });
 });
+
+it("reads a pilot ticket by number in one work-item GET after policy discovery", async () => {
+  const pilot = { ...policy, execution_states: { Submitted: state } };
+  const overview = {
+    item,
+    guard: { item: item.id, state, policy_revision: 3 },
+    state: { id: state, name: "Submitted" },
+    complete: true,
+    history: [],
+    atpp: grade,
+    role: "Execution",
+    hierarchy: {},
+    dependencies: {},
+    estimate: null,
+    approval: {},
+    holds: {},
+    resolution: null,
+    acceptance: {},
+  };
+  const fetcher = route(json(pilot), json(overview));
+  const result = await client.execution(await client.policy(), "RIDE-17");
+  expect(result.item.id).toBe(item.id);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(fetcher.mock.calls[1][0]).toContain("work-items/RIDE-17/execution/");
+  route(json({ ...overview, role: undefined }));
+  await expect(client.execution(pilot, item.id)).rejects.toThrow("projection_incomplete");
+});

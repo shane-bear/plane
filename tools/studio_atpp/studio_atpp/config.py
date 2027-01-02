@@ -17,7 +17,18 @@ from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
+EXECUTION_STATES = {
+    "backlog": {"name": "Backlog", "group": "backlog"},
+    "submitted": {"name": "Submitted", "group": "backlog"},
+    "open": {"name": "Open", "group": "unstarted"},
+    "reopen": {"name": "Reopen", "group": "unstarted"},
+    "in_progress": {"name": "In Progress", "group": "started"},
+    "in_review": {"name": "In Review", "group": "started"},
+    "in_playtest": {"name": "In Playtest", "group": "started"},
+    "done": {"name": "Done", "group": "completed"},
+    "closed": {"name": "Closed", "group": "cancelled"},
+}
 PHASES = {"Explore": 3, "Build": 5, "Polish": 7, "Finalize": 10}
 Data = dict[str, Any]
 
@@ -121,7 +132,7 @@ def profile(data: Data) -> Data:
             "task_subtypes",
             "ideas",
         },
-        {"actions"},
+        {"actions", "execution_states"},
     )
     for version in (data["profile_schema"], data["client_contract"]):
         require(positive(version) and version == 1, "unsupported_contract")
@@ -137,6 +148,8 @@ def profile(data: Data) -> Data:
     for alias, definition in data["states"].items():
         fields(definition, {"name", "group"})
         require(text(alias) and text(definition["name"]) and text(definition["group"]))
+    if "execution_states" in data:
+        require(data["execution_states"] == EXECUTION_STATES, "unmapped_state")
     for names in (data["task_subtypes"], data.get("actions", [])):
         require(isinstance(names, list) and all(map(text, names)) and len(names) == len(set(names)))
     return data

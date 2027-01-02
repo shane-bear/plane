@@ -28,6 +28,7 @@ from .core import (
     trusted_write,
 )
 from .events import publish
+from .execution_policy import authorize_create, transition
 from .notes import GUARDS, IDENTITY, identity, new_note, read_note, sanitize, verify_note
 from .projection import assessment_data, item_data
 from .reads import visible_issues
@@ -187,7 +188,9 @@ def create(request: Request, project: Project, *, web: bool = False) -> Response
         external_id=key,
         type=IssueType.objects.using("default").filter(project_issue_types__project=project, is_default=True).first(),
     )
-    _record(issue, request.user, None, result, "created")
+    authorize_create(project, str(request.user.pk), state)
+    with transition(issue):
+        _record(issue, request.user, None, result, "created")
     return Response(item_data(issue, project), status=201)
 
 
@@ -212,6 +215,9 @@ def _regrade(request: Request, issue: Issue) -> None:
 def _transition(request: Request, issue: Issue, *, posting_note: bool = False) -> tuple[State, dict]:
     """Validate both effects against exactly the same source, destination and actor."""
     data = request.data
+    from .execution_policy import guard
+
+    guard(issue, issue.project)
     if posting_note or "if_note_id" in data:
         authorize(request, issue.project, "transition_note")
         require_capability(issue.project, "transition_note")

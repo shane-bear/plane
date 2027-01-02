@@ -7,7 +7,7 @@
 from django.db import transaction
 from rest_framework.response import Response
 
-from plane.db.models import APIToken, PolicyEvent, Project, ProjectMember, WorkspaceMember
+from plane.db.models import APIToken, ExecutionPolicy, PolicyEvent, Project, ProjectMember, WorkspaceMember
 from plane.db.models.project import ROLE
 
 from .core import POLICY_FIELDS, RULES, check_revision, fail, lock_project, project_contract, require_keys
@@ -71,6 +71,11 @@ def scoped(request, slug, project_id, operation="read"):
 
 def discovery(request, project):
     result = project_contract(project)
+    pilot = ExecutionPolicy.objects.using("default").filter(project=project).first()
+    if pilot:
+        result["execution_states"] = pilot.states
+        features = result["atpp_contract"]["capabilities"]
+        result["atpp_contract"]["capabilities"] = [f for f in features if f not in ("state_cas", "transition_note")]
     supported = {"policy", "comment", *result["atpp_contract"]["capabilities"]}
     return {
         **result,
@@ -102,6 +107,8 @@ def update_policy(request, project):
             fail("phase_mismatch")
     for key in POLICY_FIELDS & data.keys():
         setattr(project, key, data[key])
+    if project.priority_mode != "atpp" and ExecutionPolicy.objects.filter(project=project).exists():
+        fail("execution_required", 409)
     if project.priority_mode not in ("standard", "atpp") or type(project.atpp_ideas) is not bool:
         fail("invalid_input")
     if project.development_phase not in (None, "Explore", "Build", "Polish", "Finalize"):

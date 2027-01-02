@@ -14,6 +14,7 @@ import type { TAtppEvent, TAtppInputs, TAtppItem, TAtppPolicy } from "@plane/typ
 import { useUser } from "@/hooks/store/user";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { action, atppName } from "./common";
+import { ExecutionPanel } from "./execution";
 import { AssessmentFacts, AssessmentForm } from "./assessment-form";
 import { ATPP_CHANGED, ATPP_OPEN } from "./events";
 import type { TAtppTarget } from "./events";
@@ -43,11 +44,16 @@ type Snapshot = {
   states: Awaited<ReturnType<AtppClient["states"]>>;
   history?: TAtppEvent[];
   historyFailed?: boolean;
+  execution?: Awaited<ReturnType<AtppClient["execution"]>>;
 };
 async function load(client: AtppClient, target: TAtppTarget): Promise<Snapshot> {
   const policy = await client.policy(target.policyRevision);
   if (!canAtpp(policy, "read")) throw new AtppError("unsupported_contract");
   if (!target.issueId) return { policy, states: await client.states(policy) };
+  if (policy.execution_states && canAtpp(policy, "history")) {
+    const execution = await client.execution(policy, target.issueId, target.minimum, target.stateRevision);
+    return { policy, item: execution.item, states: [], execution };
+  }
   const item = await client.detail(policy, target.issueId, true, target.minimum, target.stateRevision);
   const snapshot: Snapshot = { item, policy, states: [] };
   if (canAtpp(policy, "history")) {
@@ -236,6 +242,21 @@ function Drawer({ target, close }: { target: TAtppTarget; close: () => void }) {
               </p>
             ))}
           </section>
+        )}
+        {policy && snapshot?.execution && (
+          <ExecutionPanel
+            key={snapshot.execution.guard.basis_revision}
+            client={client}
+            policy={policy}
+            snapshot={snapshot.execution}
+            disabled={blocked}
+            onBusy={() => setStatus("saving")}
+            onError={() => setStatus("unconfirmed")}
+            onUpdate={(execution) => {
+              setSnapshot({ policy, execution, item: execution.item, states: [] });
+              setStatus("success");
+            }}
+          />
         )}
         {historyFailed && (
           <p role="alert">

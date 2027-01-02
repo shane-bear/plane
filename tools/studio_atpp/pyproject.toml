@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "studio-atpp"
-version = "1.0.0"
+version = "1.1.0"
 description = "Plane contract 1 personal client and shared studio skill"
 requires-python = ">=3.11"
 license = {text = "AGPL-3.0-only"}
